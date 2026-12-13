@@ -24,7 +24,7 @@ G1 的实际调用位置、错误结果与回归入口见[集成记录](g1.md)�
 
 ## 与通用模块目录对照
 
-下表按 [modules 的 11 个基础分类](../../../modules/README.md)列出 51 个模块。截至审查基线，Nautilus 的 [CMake 装配](../CMakeLists.txt)与业务源码涉及 28 个常规基础模块和 1 个可选物理模块。其余 22 个是后续按需评估的能力。接入目标代表存在代码依赖，不能据此判定整项玩法已经完成。
+下表按 [modules 的 11 个基础分类](../../../modules/README.md)列出 51 个模块。完成对象定义改造后，Nautilus 的 [CMake 装配](../CMakeLists.txt)与业务源码涉及 29 个常规基础模块和 1 个可选物理模块。其余 21 个是后续按需评估的能力。接入目标代表存在代码依赖，不能据此判定整项玩法已经完成。
 
 | 分类 | 当前依赖 | 后续按需接入 | 主要业务使用方 |
 | --- | --- | --- | --- |
@@ -35,7 +35,7 @@ G1 的实际调用位置、错误结果与回归入口见[集成记录](g1.md)�
 | progression | `character` | `needs`、`profession`、`research` | M03 角色、M16 成长、M17 需求 |
 | world | `weather`、`growth` | `terrain`、`environment`、`population` | M08 生态、M09 地形、M16 人口、M17 环境 |
 | industry | `placement`、`production` | `construction`、`destruction`、`energy`、`logistics` | M09 建设、M10 工业、M20 行星能源 |
-| items | `inventory`、`equipment` | `loot` | M06 库存、M08 采集、M12 奖励 |
+| items | `inventory`、`equipment`、`loot` | 无 | M06 库存、M08 采集、M12 奖励 |
 | trade | `economy` | `market`、`contract` | M11 结算、订单与委托 |
 | activities | `objective` | `quest`、`instance`、`world_event` | M08 图鉴、M12 任务、M13 挑战、M19 活动 |
 | community | `organization`、`faction`、`reputation`、`territory`、`access_control` | `social`、`mail` | M09 设施权限、M14 社交、M15 产权 |
@@ -62,9 +62,9 @@ G1 的实际调用位置、错误结果与回归入口见[集成记录](g1.md)�
 | M07 Vehicle 飞船 | M02、M03、M04 | 船体、乘员、驾驶资格、停靠和航行意图。跨实例交接交给 M02 | 规划。可用 [Vehicle](../../../modules/motion/vehicle/README.md) 处理座位。跨船互斥、失联交接和飞行规则需由游戏实现 |
 | M08 Exploration 探索 | M02、M03、M06、M17 | 资源点、采集结果、发现事实与刷新。图鉴沿用角色记录，奖励消费方不重复写图鉴 | 已有 [WorldSystem::collect_resource](../ecs/systems/home.cpp)、[生态更新](../ecs/systems/ecology.cpp)和 [CharacterState::collection](../include/nautilus/ecs/components/character.hpp)。需补星际资源与可追踪的发现事实 |
 | M09 Construction 自由建设 | M02、M06、M15 | 地形修改、占地、构件支撑、建筑状态、设施访问控制及拆除。生产队列归 M10 | 已有 [ConstructionSystem](../ecs/systems/construction_system.cpp)、[地形采样](../src/planet.cpp)。需接入局部挖填、构件吸附、失效和碰撞更新 |
-| M10 Industry 工业 | M06、M09、M17 | 设施队列、供电、能耗、配送和离线结算。库存提交归 M06 | 已有 [WorldSystem::facility_action](../ecs/systems/facility_system.cpp)和[设施配置](../config/industry.yaml)。需扩展配方、电网、在途货物与取消规则 |
+| M10 Industry 工业 | M06、M09、M17 | 设施队列、供电、能耗、配送和离线结算。库存提交归 M06 | 已有 [WorldSystem::facility_action](../ecs/systems/facility_system.cpp)和[设施配置](../config/definitions/buildings/buildings.yaml)。需扩展配方、电网、在途货物与取消规则 |
 | M11 Economy 经济 | M06 | 钱包、价格、交易流水、订单和委托履约。跨玩家结算由宿主统一提交 | 已有 [EconomySystem::trade_actor](../ecs/systems/economy_system.cpp)与[商店](../config/trade.yaml)。需补主城交易、订单托管、税费及付款计划 |
-| M12 Quest 任务与对话 | M03、M06 | 任务轮次、对话选择、日常刷新、成就和奖励资格。货币交付由宿主调用 M11 | 规划。已有图鉴进度可复用，[Quest](../../../modules/activities/quest/README.md) 管理任务状态，[Dialogue](../../../modules/behavior/dialogue/README.md) 计算分支。需补持久任务日志与每轮唯一领奖记录 |
+| M12 Quest 任务与对话 | M03、M06 | 任务轮次、对话选择、日常刷新、成就和奖励资格。货币交付由宿主调用 M11 | [探索任务](../ecs/systems/quest_system.cpp)按图鉴自动结算，已领和待补发奖励随角色保存。多轮接取、每日刷新和对话分支待实现 |
 | M13 Instance 副本挑战 | M02、M12、M14 | 挑战准入、队伍快照、关卡进度、重置代次和完成事实。场景实例由 M02 提供 | 已有 [dungeon 场景种类](../include/nautilus/scene_types.hpp)，挑战逻辑规划中。[Instance](../../../modules/activities/instance/README.md) 可管理单队进度，仍需绑定场景和奖励记录 |
 
 ### 社会、生态与星系事件
@@ -75,7 +75,7 @@ G1 的实际调用位置、错误结果与回归入口见[集成记录](g1.md)�
 | M15 Territory 产权与保护 | M01、M14 | 产权变更规则、安全声明、宣战资格、公共据点争夺和报警条件。星球关系由 M01 存储，设施 ACL 由 M09 保存 | 已有 [认领、放弃与转让](../rules/game_rules.cpp)。购买结算、双向免战、警力和延迟响应待接入 |
 | M16 Civilization 文明 | M03、M10、M17 | 居民迁移、岗位、科技依赖与职业熟练度。以已结算产出为输入，提供下一周期可用劳动力和解锁结果 | 规划。可复用 [Population](../../../modules/world/population/README.md)、[Research](../../../modules/progression/research/README.md)、[Profession](../../../modules/progression/profession/README.md) |
 | M17 Environment 环境 | M01 | 气候、昼夜、暴露与生存需求变化。只提供环境读数与影响计划，不直接改角色资源或生产账 | 已有 [EnvironmentSystem](../include/nautilus/ecs/systems/environment_system.hpp)、[天气采样](../src/weather.cpp)。持续暴露、个人需求与离线影响待接入 |
-| M18 AI 非玩家角色 | M02、M04、M05、M17 | 感知、目标、决策与意图。决策遵循场景预算，警察不能绕过战斗和阵营规则 | 已有 [NpcSystem](../ecs/systems/npc_system.cpp)与[行为模板](../config/behavior.yaml)。主城服务角色、警察和 Boss 行为待补 |
+| M18 AI 非玩家角色 | M02、M04、M05、M17 | 感知、目标、决策与意图。决策遵循场景预算，警察不能绕过战斗和阵营规则 | 已有 [NpcSystem](../ecs/systems/npc_system.cpp)与[行为模板](../config/definitions/behaviors/profiles.yaml)。主城服务角色、警察和 Boss 行为待补 |
 | M19 WorldEvent 世界事件 | M02、M05、M12、M14、M18 | 事件轮次、阶段、多人贡献、超时和结算资格。使用权威战斗结果，发奖交给宿主 | 规划。复用 [WorldEvent](../../../modules/activities/world_event/README.md)。首次按单一活动实例接入，跨场景贡献需独立去重 |
 | M20 PlanetEngineering 行星工程 | M01、M02、M10、M15 | 引擎推力、轨迹、冲突预测、合并计划和取消。目录、资产及角色迁移由宿主统一提交 | 已有 `GameHost::place_planet` 进行位置登记。持续运动、碰撞、合并、安置和失败恢复均待设计实现 |
 

@@ -1,49 +1,85 @@
-# Nautilus 配置与动态调参
+# Nautilus 对象定义与动态调参
 
-业务配置放在 [config](../config/) 下，每个已接入的大类一份 UTF-8 YAML。根节点的 `schema_version` 固定为 1。子模块模板若有独立格式版本，继续按模块的版本严格校验。新字段写清中文含义、单位、范围和生效条件。
+[配置目录](../config/)保留 11 份服务端规则和两份客户端配置。[definitions](../config/definitions/) 保存具体对象。增加已有机制支持的种类时，在相应集合追加定义、补全引用并重新打包。仅调整已有模板的参数可以在会话中提交。
 
 ## 配置归属
 
-| 文件 | 节点与用途 |
+| 规则文件 | 全局规则 | 关联对象目录 |
+| --- | --- | --- |
+| [runtime](../config/runtime.yaml) | 登录、控制、断线、重生等待、调度、分级和网络预算 | [出生组](../config/definitions/spawns/spawns.yaml)由星球类型选择 |
+| [motion](../config/motion.yaml) | 运动、碰撞、重力与空间索引 | 角色速度由属性和行为决定 |
+| [behavior](../config/behavior.yaml) | 通用选敌、战术、跟随、搜索和交互 | [行为](../config/definitions/behaviors/profiles.yaml) |
+| [progression](../config/progression.yaml) | 新建玩家的默认定义 ID | [玩家、怪物、NPC 与首领](../config/definitions/actors/) |
+| [battle](../config/battle.yaml) | 动作准入、受击、伤害、投射物和几何 | [招式、动作集、装备能力与天生能力](../config/definitions/abilities/) |
+| [items](../config/items.yaml) | 背包、物品用途、初始物资、消耗品和槽位 | [物品、穿戴规则、装备目录](../config/definitions/items/) |
+| [world](../config/world.yaml) | 宇宙生成、初始家园、地表半径、资源恢复 | [星球类型、地形、气候和生态](../config/definitions/planets/) |
+| [industry](../config/industry.yaml) | 建造工具和全局生产速度 | [建筑](../config/definitions/buildings/buildings.yaml)、[配方](../config/definitions/recipes/recipes.yaml) |
+| [activities](../config/activities.yaml) | 分线、太空、室内和副本的实例布局 | [探索任务](../config/definitions/quests/quests.yaml)、[奖励掉落表](../config/definitions/loot/loot.yaml) |
+| [trade](../config/trade.yaml) | 初始钱包、商店库存、报价、交易距离 | 报价引用库存物品 ID |
+| [community](../config/community.yaml) | 领地和组织权限 | 星球所有权由世界目录记录 |
+| [input](../config/input.yaml)、[presentation](../config/presentation.yaml) | 客户端输入、全局资源引用与外观 | 引擎按表现标识选择已有资源 |
+
+所有文件采用 UTF-8 YAML，文档根版本 `schema_version` 为 1。每个字段写明中文含义、单位和必要限制。客户端两份文件采用带整行注释的 JSON 兼容 YAML。子模块的版本另行严格校验。
+
+## 模板规则
+
+一份定义文件包含 `schema_version` 和 `definitions` 序列。文件名对应调参集合名，业务读取的集合映射由 [config_document.cpp](../rules/config_document.cpp) 统一维护。新增一个已有类型的对象无需注册文件。新增一种业务集合要同时实现解析、引用校验和使用方。
+
+- `id` 是稳定标识。角色的四份文件共享 ID 空间。星球类型和建筑使用正整数 ID。其他集合可分别使用相同的标识，通过显式引用关联。
+- `extends` 只允许在同一类型集合单继承，可以引用后面声明的模板。映射递归合并，标量和数组整体覆盖。设置 `abstract: true` 的模板只参与继承，抽象标记不传给子模板。
+- [解析器](../rules/definition_catalog.cpp)拒绝重复 ID、缺失父模板和循环继承。业务解析器检查展开后的字段、数值、引用与能力约束。模板展开在装配和变更阶段完成。
+- 实例持有独立身份和状态。角色保存定义、阵营、生命、体力和生成状态。物品使用独立实例号。星球实例 ID 与星球类型 ID、外观预设、位置和所有权分开。
+
+## 如何增加内容
+
+1. **角色与 AI**　参照 [shell_guardian](../config/definitions/actors/bosses.yaml) 继承怪物并覆盖数值。用 `role` 表达身份，`appearance` 选择外观与碰撞预设，`behavior_id` 引用行为，`discovery` 指定图鉴项。追击行为需要 `innate_ability_id`。把角色 ID 写入出生组，选用定点坐标或随机数量，战术角色可配置穿戴和备用装备。未被引用的模板不会自行生成。
+2. **物品与能力**　先在 `inventory.yaml` 定义物品，穿戴规则通过 `item_definition_id` 引用它。需要角色挂点时在 `gear.yaml` 配置同 ID 的表现、图标和几何。装备能力由 `weapons.yaml` 引用动作集，动作集引用具体动作。可以复用现有动画和能力。初始发放、商店、掉落或配方决定玩家怎样取得物品。
+3. **星球**　在 [types.yaml](../config/definitions/planets/types.yaml) 添加稳定类型 ID，选择地形、气候、生态和出生组，设置外观预设与生成权重。按 ID 升序抽样，同种子和相同生成参数不受行序影响。权重为零时仅能指定创建。类型数量可扩展，当前已有四套地表表现。生态配置控制固定总量内的木石比例、树种和植被间隔。初始家园使用 `world.universe.home_type_id`。
+4. **建筑与生产**　新增建筑时还需在 `presentation.yaml` 的 `buildings` 中绑定已有表现预设。建筑引用套件和生产配方，可以继承设施能力并复用配方。目录支持最多 1024 种建筑和 4096 个配方。套件即时制作，设施生产沿用单进单出。已入队的任务保留当时的配方和工作进度。
+5. **探索与奖励**　角色收齐任务要求的图鉴项后自动结算。掉落表按权重选择一项，按角色和任务确定样本。满包时保存首次抽取的结果，背包变化后重新发放。已领取记录随角色转移和保存，每个任务仅结算一次。
+
+## 在线修改
+
+[宿主](../src/host/game_host.cpp)保留原始文档和已展开快照。一次提交修改一个源文件或一个节点。先重算受影响的集合及其子模板，在场景空闲时验证全部相关实例。验证失败不发布，客户端沿用已接受版本。查询错误用 `nautilus_tuning_error(ctx)`。
+
+| 入口 | 调用示例 |
 | --- | --- |
-| [runtime](../config/runtime.yaml) | actor 登录和离线策略，spawn.population 初始种群，spawn.actors 人形角色生成列表，simulation 调度，significance 分级，interest 联机订阅和预算 |
-| [motion](../config/motion.yaml) | movement 移动和翻滚，physics 重力与地表碰撞尺寸，spatial 索引 |
-| [behavior](../config/behavior.yaml) | ai 选敌、战术、搜索、跟随和觅食，interaction 交互距离 |
-| [battle](../config/battle.yaml) | action 动作准入，ability 招式、连击与天生能力，combat 战斗数值、武器、投射物、几何，status_effect 受击策略 |
-| [progression](../config/progression.yaml) | character 玩家、绒耳兔、壳角兽属性与资源规则 |
-| [world](../config/world.yaml) | universe 宇宙生成，environment 星球半径，terrain 地形，weather 气候，growth 资源再生 |
-| [industry](../config/industry.yaml) | construction 建筑目录、设施和配方，production 生产队列调速 |
-| [items](../config/items.yaml) | inventory 物品、消耗品、背包和初始物资，equipment 槽位、穿戴定义和装备目录 |
-| [trade](../config/trade.yaml) | economy 钱包、商店初始库存、报价、交互范围 |
-| [activities](../config/activities.yaml) | instance 新世界的分线、太空、室内和副本布局 |
-| [community](../config/community.yaml) | territory 星球归属，organization 新成员默认权限 |
-| [input](../config/input.yaml) | 网页默认按键，玩家自定义绑定由客户端保存 |
-| [presentation](../config/presentation.yaml) | assets 引用全局资源，equipment 指定装备表现，由引擎解释 |
+| 修改全局规则 | `nautilus_apply_section(ctx, "motion.movement.sprint_speed", "8.5", 0)` |
+| 修改共有模板 | `nautilus_apply_section(ctx, "definitions.monsters[wildlife_base].attributes.max_health", "25", 0)` |
+| 覆盖子模板的继承字段 | `nautilus_apply_section(ctx, "definitions.monsters[nautilus_beast].attributes.max_health", "28", 0)` |
+| 调整行为或气候 | `definitions.profiles[hunt].chase_speed_mps`、`definitions.climates[forest].day_length_s` |
+| 提交完整源文档 | `nautilus_apply_rules(ctx, staged_root, "config/definitions/planets/types.yaml", 1)` |
 
-同一件装备的库存属性与穿戴修正分别维护，使用物品 ID 连接。装备目录只保存表现、几何、初始发放和穿戴所需的引用。模块示例不进入游戏包。输入与表现采用带整行注释的 JSON 兼容 YAML，服务端不把它们加载为模拟规则。
+最后一个参数为 1 时仅校验，0 时应用。定义路径最外层方括号按 ID 定位，包括整数 ID。嵌套序列可以用从零开始的位置，例如 `definitions.loot[explorer_supply].entries[0].quantity`。显式覆盖继承字段后，该字段不再跟随父模板，删除覆盖需重新提交源文件。其他字段继续继承。
 
-## 读取和发布
+[联机服务端](../server/live_rules.hpp)只接受管理员调参。支持整份文件或源文档标量路径，例如 `config/definitions/actors/monsters.yaml#definitions[wildlife_base].attributes.max_health`。原始请求上限 96 KiB。客户端收到带版本的完整变更文档，迟加入玩家接收当前全套规则。Godot 面板从包内递归发现配置。运行时提交不会改写仓库文件。
 
-[配置文档](../rules/config_document.cpp)负责路径和文档结构。游戏组装各子模块的类型化配置，[公共模拟参数](../rules/config.cpp)在装配时汇总。模块的独立文件入口和游戏读取的节点共用解析与校验逻辑。固定步中直接使用已经验证的运行参数。
-
-- 整类修改使用 `nautilus_apply_rules(ctx, staged_root, "config/motion.yaml", validate_only)`。暂存根目录下提供这份文件，未提交的大类沿用宿主已发布的快照。
-- 节点修改使用 `nautilus_apply_section(ctx, "motion.movement.sprint_speed", "8.5", validate_only)`。最后一个参数传 1 只检查，传 0 校验后应用。列表项可按稳定 ID 选择，例如 `items.inventory.definitions[nautilus_berry].unit_weight_g`。值是对应节点的 YAML 文本。
-- 错误原因从 `nautilus_tuning_error(ctx)` 读取。未知路径、重复字段、无效引用和不相容的运行状态会拒绝提交。一次提交只更新一个大类。多个关联字段须在同一份候选文档中一起修改。
-- [宿主](../src/host/game_host.cpp)在实例完成本轮工作后校验全部受影响场景和未驻留角色，资产与工业变更还检查存档恢复。模块有运行时接口时复用模块校验和应用逻辑。调用参数型模块在下一次计算读取新值。
-- [联机服务端](../server/live_rules.hpp)只接收管理员调参。普通数字和布尔值可通过 `config/motion.yaml#movement.sprint_speed` 提交单值，服务端保留原文注释并同步完整的新文档。复杂修改可提交整份文档，单次原始请求上限 96 KiB。失败不增加规则版本。
-- 运行时修改不会直接写回源码目录。需要永久改变发行默认值时修改对应 YAML 并重新打包。
-
-## 生效时机
-
-| 时机 | 示例与约束 |
+| 生效时机 | 示例和边界 |
 | --- | --- |
-| 下一次计算 | 移动速度、AI 感知、交易价格、交互距离、天气。已采集资源沿用当前倒计时，下次采集使用新的周期 |
-| 校验后应用 | 背包格数和负重必须容纳已有物品。生产倍率保留已完成工作量。替换动作或武器时如仍有攻击、换装或飞行中的投射物，结束后重新提交 |
-| 后续创建 | 初始金币、物资和背包数量仅影响新角色。已有星球保留生成时的半径、地形、静态障碍与出生列表。默认组织权限只影响之后加入的成员 |
-| 创建世界或重建会话 | 宇宙生成、初始实例布局、物品和装备结构。在线不允许更换标识或改变装备目录顺序 |
+| 后续计算 | 行为数值、角色属性、交易价格、气候、交互距离和生产倍率。已采集资源保留当前倒计时 |
+| 校验后应用 | 容量必须容纳已有库存。更换战斗定义需等攻击、投射物、持续防御与换装结束后再提交 |
+| 后续生成 | 初始物资、地形、静态障碍、生态和出生组。已有地表从生成快照恢复 |
+| 重建会话或创建世界 | 增删或重排定义、改变角色行为算法与能力结构。宇宙目录参数、类型权重和副本布局作用于新世界 |
 
-世界存档当前版本为 21。生产任务保存时长、倍率、计时和完成进度，恢复后可以继续调整生产速度。旧存档不自动转换或删除。
+世界存档版本为 **22**。旧版本拒绝读取，不自动迁移或删除。持久化的定义 ID 不应复用，读取存档时必须提供匹配的对象目录。服务端会话调参不会自动改写发行默认值，需跨重启保留规则时应部署对应 YAML。
 
-## 验收
+## 代码边界与验证
 
-运行 `cmake --preset dev`、`cmake --build --preset dev` 和 `ctest --preset dev --output-on-failure`。[调参测试](../tests/config_test.cpp)覆盖节点更新、ID 定位、生成参数隔离、非法修改回滚与 Linux 服务端规则发布。真实 WebRTC 需要独立的联机依赖与客户端验收环境。
+E0–E1 由 Nautilus 维护源文件、继承、引用和宿主快照。E2–E5 业务系统按定义组合通用模块的公开接口。Character、Inventory、Equipment、Ability、Spawn、Objective、Loot、Production 等模块负责数值、事务和算法。客户端负责输入、资源和表现。基础模块无需识别游戏目录、具体物种或星球。
+
+E6–E7 使用 `cmake --preset dev`、`cmake --build --preset dev`、`ctest --preset dev --output-on-failure`。重点用例包括 [继承与快照](../tests/definition_catalog_test.cpp)、[动态装备](../tests/dynamic_gear_test.cpp)、[角色](../tests/combatants_test.cpp)、[星球](../tests/planet_test.cpp)、[工业](../tests/home_facility_test.cpp)、[探索奖励](../tests/quest_test.cpp) 和 [在线发布](../tests/config_test.cpp)。真实联机验证见 [WebRTC 复测](g1.md#复测)。
+
+### 2026-12-13 本地验收
+
+业务提交 `21ae9c4`。WSL2 Ubuntu，GCC 13.3，CMake 3.28.3。两套构建均用 8 个并行任务，CTest 用 6 个并行任务。以下为本机结果，未触发远端 CI。
+
+| 构建 | 全仓 CTest | Nautilus |
+| --- | --- | --- |
+| `cmake --preset dev`，Debug | 157/157 | 34/34 |
+| `build/g1-physics`，Release，含 Jolt、SQLite 和 WebRTC 服务端 | 167/167 | 42/42 |
+
+沿用 [G1 的本机依赖与命令](g1.md#复测)，完整 `lan_test.py` 通过。管理员修改抽象父模板时，在线玩家与迟加入玩家均收到当前文档。服务端拒绝无权修改，非法变更不会推进版本。
+
+- `nautilus_scene_stress DATA 2 16 150 2 0 1` 使用 Jolt、2 个实例和 32 名玩家。完成 300/300 个实例步，核对 4800 条移动确认和 64 次迁移。
+- `rtc_stress.py` 连接 64 个客户端、8 个实例、4 类场景。移动确认 64/64，资产往返 64/64，断连 0。
+- Godot 4.7.2 无界面测试验证嵌套目录和暂存覆盖。Linux 原生扩展用已有 godot-cpp 和开启位置无关代码的 FlatBuffers 25.2.10 链接通过。未执行新版桌面客户端和浏览器联合画面验收。

@@ -45,12 +45,12 @@
 | M09 | [建筑](../ecs/systems/construction_system.cpp)、[建筑展示数据](../ecs/systems/home_view.cpp)，拟新增 `ecs/systems/terrain_edit.cpp` | 地表重建、物理刷新、存档字段 |
 | M10 | [设施生产](../ecs/systems/facility_system.cpp)，拟新增 `ecs/systems/power_grid.cpp` | 建筑目录、仓库提交和离线加载 |
 | M11 | [经济](../ecs/systems/economy_system.cpp)、[商店模板](../config/trade.yaml) | 多方资产事务、购星付款与回执 |
-| M12 | 拟新增 `ecs/systems/quest_system.cpp`，扩展 `config/activities.yaml` | 发现、对话、挑战完成和奖励提交 |
+| M12 | [任务系统](../ecs/systems/quest_system.cpp)、[探索任务](../config/definitions/quests/quests.yaml)和[掉落表](../config/definitions/loot/loot.yaml) | 发现、对话、挑战完成和奖励提交 |
 | M13 | 拟新增 `src/challenge.cpp`，扩展 `config/activities.yaml` | 目标准入、场景实例与挑战记录关联 |
 | M14 | [组织规则](../include/nautilus/rules/organizations.hpp)，拟新增 `src/society.cpp` | 组织快照发布、角色身份验证和附件事务 |
 | M15 | 拟新增 `rules/planet_access.cpp`，从 M01 消费目录只读事实 | 产权、声明和操作权限统一提交 |
 | M16 | 拟新增 `ecs/systems/settlement.cpp`，扩展 `config/industry.yaml` | 岗位与生产的周期边界、研究投入 |
-| M17 | [天气](../src/weather.cpp)、[环境系统](../include/nautilus/ecs/systems/environment_system.hpp)、[气候模板](../config/world.yaml) | 时间来源、离线补算与角色资源提交 |
+| M17 | [天气](../src/weather.cpp)、[环境系统](../include/nautilus/ecs/systems/environment_system.hpp)、[气候模板](../config/definitions/planets/climates.yaml) | 时间来源、离线补算与角色资源提交 |
 | M18 | [NPC 系统](../ecs/systems/npc_system.cpp)、[AI 模板](../config/behavior.yaml) | 警察派遣、生成时机与场景命令 |
 | M19 | 拟新增 `src/world_event.cpp`，扩展 `config/activities.yaml` | 统一时钟、贡献事实与奖励回执 |
 | M20 | 拟新增 `rules/planet_engineering.cpp` | 世界目录变更、实例冻结、角色安置与恢复 |
@@ -59,7 +59,7 @@
 
 - **装配和测试注册**包括 [CMakeLists.txt](../CMakeLists.txt)、[sources.cmake](../sources.cmake)、[场景测试数据](../tests/scenario.cmake)。每个子任务提交独立测试文件名、依赖目标和运行参数，主 Agent 统一注册。
 - **全局身份和调度**包括 [GameHost 各实现文件](../src/host/)、[场景运行时](../include/nautilus/ecs/world/scene_runtime.hpp)、[场景类型](../include/nautilus/scene_types.hpp)、[地表组合](../ecs/world/surface_scene.cpp)、[驻留接口](../ecs/world/surface_residents.cpp)、[角色固定步](../ecs/systems/actor_simulation.cpp)及其共享头文件。
-- **共享业务文件**包括 [home.cpp](../ecs/systems/home.cpp)、[WorldSystem](../include/nautilus/ecs/systems/world_system.hpp)、[家园目录](../rules/home_catalog.cpp)、[家园配方](../config/industry.yaml)、[world.yaml](../config/world.yaml)。例如 M08 新建采集实现后，由主 Agent 在同一批内移除原实现、修改调用方并核对符号唯一。
+- **共享业务文件**包括 [home.cpp](../ecs/systems/home.cpp)、[WorldSystem](../include/nautilus/ecs/systems/world_system.hpp)、[家园目录](../rules/home_catalog.cpp)、[家园配方](../config/definitions/recipes/recipes.yaml)、[world.yaml](../config/world.yaml)。例如 M08 新建采集实现后，由主 Agent 在同一批内移除原实现、修改调用方并核对符号唯一。
 - **接口和持久化**包括 [C ABI](../include/nautilus/nautilus_api.h)、[API 实现](../src/nautilus_api.cpp)、[消息分发](../src/scene/scene_message.cpp)、[协议](../network/game.fbs)、[联机宿主](../server/server_host.cpp)、[世界保存](../src/persistence/world_save.cpp)、[场景保存](../src/persistence/save.cpp)和 [SQLite](../server/world_store.cpp)。新协议还要同步核对两个引擎的请求与投影。
 - 子任务确需改共享文件时，先写出所需字段、接口、错误结果与测试，由主 Agent 先提交契约或在指定时间将单个文件交给唯一负责人。同批不让两个 Agent 改同一文件。不得依靠合并时任选一份实现解决状态所有权冲突。
 

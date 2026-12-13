@@ -33,7 +33,7 @@
 | [Interest](modules/runtime/interest/README.md) | 按观察者维护订阅，计算进入、离开与预算内的更新列表 | 已接入 Nautilus |
 | [PerceptionMemory](modules/behavior/perception_memory/README.md) | 记录最后观测、丢失时刻、共享线索和超时遗忘 | 已接入 Nautilus |
 | [Objective](modules/activities/objective/README.md) | 管理累计数量和去重发现，判断是否首次完成 | 已接入 Nautilus |
-| [Loot](modules/items/loot/README.md) | 根据宿主提供的随机样本、概率和权重计算产出清单 | 已提供独立与组合示例 |
+| [Loot](modules/items/loot/README.md) | 根据宿主提供的随机样本、概率和权重计算产出清单 | 已接入 Nautilus 探索任务 |
 | [Territory](modules/community/territory/README.md) | 管理归属、认领、转让、释放和争夺进度 | 已接入 Nautilus |
 | [Quest](modules/activities/quest/README.md) | 管理任务接取、放弃、完成与重复限制 | 已提供独立与组合示例 |
 | [Reservation](modules/runtime/reservation/README.md) | 管理限量资源的预约、到期和释放 | 已提供独立与组合示例 |
