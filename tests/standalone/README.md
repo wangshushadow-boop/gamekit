@@ -31,7 +31,7 @@ ctest --test-dir "$b" --output-on-failure --no-tests=error
 | 模块 | 额外依赖 |
 | --- | --- |
 | actor、action | 无 |
-| vehicle、terrain、construction、destruction、energy、logistics | 仅依赖 C++20 标准库 |
+| vehicle、terrain、water、construction、destruction、network_graph、energy、logistics | 仅依赖 C++20 标准库 |
 | world_event、instance、market、contract | 仅依赖 C++20 标准库 |
 | environment、needs、research、profession | 仅依赖 C++20 标准库 |
 | population、dialogue、social、mail | 仅依赖 C++20 标准库 |
