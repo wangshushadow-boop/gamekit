@@ -245,7 +245,7 @@ func _process(dt:float)->bool:
 		if not acknowledged[0] or not acknowledged[1]:
 			for i in 2:
 				seq[i]+=1
-				peers[i].send(latest[i],seq[i],"I","0 0 0 0 0 -1 0 0 0",0,false)
+				peers[i].send(latest[i],seq[i],"I",[Vector3.ZERO,Vector3.FORWARD,0,0,0],0,false)
 				frames[i].interpolate(dt,frames[i].clock())
 			return false
 		if frames[1].state.world_origin.z<frames[0].state.world_origin.z:
@@ -269,7 +269,7 @@ func _process(dt:float)->bool:
 			var move:=Vector3.FORWARD if i==0 and age<3.5 else Vector3.ZERO
 			seq[i]+=1
 			var fast:=OS.get_environment("MOTION_CHANNEL")=="1"
-			var args:="0 0 %d 0 0 %d 0 0 0"%[move.z,move.z]
+			var args:=[move,move,0,0,0]
 			if not peers[i].send(latest[i],seq[i],"I",args,0,fast):
 				quit(2)
 				return false

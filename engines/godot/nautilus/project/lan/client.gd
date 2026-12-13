@@ -262,11 +262,11 @@ func send_asset(kind:String,args:String)->void:
 func send_asset_envelope(scope:Dictionary,serial:int,kind:String,args:String)->void:
 	sequence+=1
 	assets.pending_command=sequence
-	if not peer.send(scope,sequence,kind,args,serial,false):
+	if not peer.send(scope,sequence,kind,Array(args.split(" ",false)),serial,false):
 		stop("发送资产事务失败；待确认请求已保存")
 
-func send(kind:String,args:String,continuous:bool=false)->void:
-	if latest.is_empty() or (local_space and kind not in ["V","I","X"]):return
+func send(kind:String,args:String)->void:
+	if latest.is_empty() or (local_space and kind not in ["V","X"]):return
 	if kind=="V":
 		var error:String=assets.begin_travel(sequence+1)
 		if not error.is_empty():
@@ -281,7 +281,12 @@ func send(kind:String,args:String,continuous:bool=false)->void:
 				return
 		else:frame.cancel_prediction(sequence)
 	if kind=="S":frame.predict(sequence,Vector3.ZERO,Vector3.ZERO,frame.timeline.held_flags,0,0,int(args))
-	if not peer.send(latest,sequence,kind,args,0,continuous):stop("发送失败，请重连")
+	if not peer.send(latest,sequence,kind,Array(args.split(" ",false)),0,false):stop("发送失败，请重连")
+
+func send_axes(kind:String,fields:Array,fast:bool)->void:
+	if latest.is_empty():return
+	sequence+=1
+	if not peer.send(latest,sequence,kind,fields,0,fast):stop("发送失败，请重连")
 
 func send_motion(move:Vector3,face:Vector3,flags:int,action:int)->void:
 	if action in world_asset_actions:
@@ -290,13 +295,13 @@ func send_motion(move:Vector3,face:Vector3,flags:int,action:int)->void:
 	var target:int=view.lock_id if action in [3,20,22,29,30,32] and view.lock_target>=0 else 0
 	# 举盾、瞄准等持续动作的边沿也走可靠通道，普通移动走无序实时通道。
 	var edge:bool=((flags^frame.timeline.held_flags)&(1|2|4|8|16|32))!=0
-	send("I","%.7f %.7f %.7f %.7f %.7f %.7f %d %d %d"%[move.x,move.y,move.z,face.x,face.y,face.z,flags,action,target],action==0 and not edge)
+	send_axes("I",[move,face,flags,action,target],action==0 and not edge)
 	if not latest.is_empty():frame.predict(sequence,move,face,flags,action,target)
 
 func flush_controls()->void:
 	if view.distance<60 and (primary_binding.get("info",{}).get("projectile",false) or secondary_binding.get("info",{}).get("projectile",false)):
 		var ray:=aim_ray()
-		send("A","%.7f %.7f %.7f %.7f %.7f %.7f"%[ray[0].x,ray[0].y,ray[0].z,ray[1].x,ray[1].y,ray[1].z],pending.is_empty())
+		send_axes("A",[ray[0],ray[1]],pending.is_empty())
 		if not latest.is_empty():frame.timeline.aim(sequence,ray[0],ray[1],frame.clock())
 	var movement:=movement_direction()
 	var flags:=motion_flags(movement)
@@ -601,8 +606,7 @@ func _process(dt:float)->void:
 			var y:=0
 			if int(latest.scene_kind)==1:y=int(Input.is_key_pressed(KEY_SPACE))-int(Input.is_key_pressed(KEY_CTRL))
 			var direction:=Vector3(int(Input.is_physical_key_pressed(KEY_D))-int(Input.is_physical_key_pressed(KEY_A)),y,int(Input.is_physical_key_pressed(KEY_S))-int(Input.is_physical_key_pressed(KEY_W))).normalized()
-			var axes:="%.9f %.9f %.9f"%[direction.x,direction.y,direction.z]
-			send("I",axes+" "+axes+" 0 0 0",true)
+			send_axes("I",[direction,direction,0,0,0],true)
 			if not local_space:return
 			if not local_space.timeline.input(sequence,direction,frame.clock()):
 				stop("局部空间移动输入失败")

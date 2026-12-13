@@ -2,6 +2,19 @@ extends SceneTree
 func _initialize()->void:call_deferred("run")
 
 func run()->void:
+	var game:=NautilusBridge.new()
+	if game.start(preload("res://data_paths.gd").data_root(),42,0,22,true)!=0:
+		push_error("无法读取姿态测试装备目录")
+		quit(1)
+		return
+	# 按正式定义取得装备编号和挂点，避免目录重排后采样了错误的装备。
+	var gears:={}
+	var id:=1
+	while true:
+		var gear:=game.gear_info(id)
+		if gear.is_empty():break
+		gears[gear.definition]=id
+		id+=1
 	var view=preload("res://world_view.gd").new()
 	root.add_child(view)
 	var visible_actor:Node3D=view.art.instantiate("player")
@@ -13,7 +26,12 @@ func run()->void:
 	var up:=Vector3.UP
 	var front:=Vector3.FORWARD
 	for row in [["sword","sword_regular_a",0],["axe","treechopping_loop",0],["bow","ranged_bow_draw",2]]:
-		var q:Dictionary={"actor_id":100,"serial":1,"kind":0,"origin":up*256,"forward":front,"action_direction":Vector3.ZERO,"socket":row[2],"visual":row[0],"blade":"","animation":row[1],"phase":.48}
+		var gear_id:=int(gears.get("nautilus_"+str(row[0]),0))
+		if not gear_id or game.gear_info(gear_id).attack_socket!=row[2]:
+			push_error("未找到预期装备挂点 "+str(row))
+			quit(1)
+			return
+		var q:Dictionary={"actor_id":100,"gear":gear_id,"serial":1,"kind":0,"origin":up*256,"forward":front,"action_direction":Vector3.ZERO,"socket":row[2],"visual":row[0],"blade":"","animation":row[1],"phase":.48}
 		var level:PackedVector3Array=view.sample_combat_pose(q)
 		if level.size()!=4:push_error("missing neutral socket "+str(row));quit(1);return
 		q.action_direction=(front+up*.65).normalized()

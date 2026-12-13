@@ -5,6 +5,7 @@
 #include <godot_cpp/core/class_db.hpp>
 #include <godot_cpp/variant/dictionary.hpp>
 #include <godot_cpp/variant/packed_byte_array.hpp>
+#include <godot_cpp/variant/vector3.hpp>
 #include <cstring>
 #include <zlib.h>
 
@@ -91,10 +92,18 @@ public:
         Scope scope{uint64_t(state["universe_id"]),uint64_t(state["instance_id"]),uint64_t(state["epoch"])};
         std::vector<double> axes;std::vector<int64_t> integers;
         flatbuffers::FlatBufferBuilder b;
-        for(int i=0;i<args.size();++i){
-            const auto arg=String(args[i]);
-            if(i<6&&(op==Operation::I||op==Operation::A))axes.push_back(arg.to_float());
-            else integers.push_back(arg.to_int());
+        // 移动与瞄准直接使用传给原生预测的两个向量，禁止格式化为小数字符串后再解析。
+        if(op==Operation::I||op==Operation::A){
+            if(args.size()!=(op==Operation::I?5:2))return {};
+            for(int i=0;i<2;++i){
+                if(args[i].get_type()!=godot::Variant::VECTOR3)return {};
+                const godot::Vector3 v=args[i];
+                if(!v.is_finite())return {};
+                axes.insert(axes.end(),{v.x,v.y,v.z});
+            }
+            for(int i=2;i<args.size();++i)integers.push_back(int64_t(args[i]));
+        }else{
+            for(int i=0;i<args.size();++i)integers.push_back(String(args[i]).to_int());
         }
         finish(b,Payload::Command,CreateCommand(b,&scope,seq,op,asset,b.CreateVector(axes),b.CreateVector(integers)).Union());return copy(b);
     }

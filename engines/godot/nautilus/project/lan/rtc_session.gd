@@ -61,10 +61,9 @@ func poll()->bool:
 	if control and control.get_ready_state()==WebRTCDataChannel.STATE_OPEN:opened=true
 	return not opened or control.get_ready_state()==WebRTCDataChannel.STATE_OPEN
 
-func send(state:Dictionary,seq:int,kind:String,args:String,serial:int,fast:bool)->bool:
+func send(state:Dictionary,seq:int,kind:String,fields:Array,serial:int,fast:bool)->bool:
 	var channel:=motion if fast else control
 	if not channel or channel.get_ready_state()!=WebRTCDataChannel.STATE_OPEN:return false
-	var fields:=Array(args.split(" ",false))
 	var packet:=codec.command(state,seq,kind,fields,serial)
 	if packet.is_empty() or channel.put_packet(packet)!=OK:return false
 	if measure:tx_bytes+=packet.size()

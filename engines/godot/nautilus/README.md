@@ -74,12 +74,19 @@ Linux 使用同样的依赖和 `GAMEKIT_BUILD_GODOT=ON`、`GAMEKIT_GODOT_CPP_DIR
 ```sh
 godot --headless --path build/godot/godot/nautilus --editor --import
 godot --headless --path build/godot/godot/nautilus --script res://lan/live_rules_test.gd
+godot --headless --path build/godot/godot/nautilus --script res://lan/frame_order_test.gd
+godot --headless --path build/godot/godot/nautilus --script res://lan/feedback_test.gd
+godot --headless --path build/godot/godot/nautilus --script res://lan/cartesian_test.gd
+godot --headless --path build/godot/godot/nautilus --script res://lan/weak_link_test.gd -- --motion-only
+godot --headless --path build/godot/godot/nautilus --script res://lan/simulation_test.gd
 godot --headless --path build/godot/godot/nautilus --script res://lan/client_projection_test.gd
 godot --headless --path build/godot/godot/nautilus --script res://action_pose_test.gd
 godot --headless --path build/godot/godot/nautilus --script res://smoke.gd
 ```
 
-测试使用独立的临时存档，检查模型导入、角色骨骼和主手、移动、装备、交易、持久化、迁居及宇宙镜头。跨客户端可传递同版本 C++ 宇宙存档文本，两个进程平时各自存储和模拟。
+[模拟一致性](../../../games/nautilus/docs/architecture.md#godot-本机模拟)测试无需启动服务器。`simulation_test.gd` 将本地权威场景与客户端预测副本逐步对照，失败时打印步号、字段和两端数值。`--motion-only` 仅执行本机回放，不发起 WebRTC 连接。原生回归使用 `ctest --test-dir build/godot -L '^simulation$' --output-on-failure --no-tests=error`，须先构建相应测试目标。
+
+当前 C ABI 与角色快照格式已更新，服务端、两个原生库和 Godot 脚本须一起重建。世界存档版本保持不变。
 
 ## 主手快捷栏
 
