@@ -25,10 +25,13 @@ ctest --preset dev -R '^(integration|stress)\.' --output-on-failure
 
 ```sh
 cmake --preset release
-cmake --build --preset release --target loadout_benchmark trade_benchmark assets_stress
+cmake --build --preset release --target loadout_benchmark trade_benchmark assets_stress escrow_stress
 build/release/tests/stress/loadout_benchmark
 build/release/tests/stress/trade_benchmark
 build/release/tests/stress/assets_stress 10000 10
+build/release/tests/stress/escrow_stress
 ```
+
+`escrow_stress` 让一万笔订单共享钱包和一堆货物，分批交割后恢复快照，逆序重试、完成或撤销余单，核对流水、余额、可用库存和残留锁定量。
 
 关闭 `BUILD_TESTING` 时根工程跳过本目录。游戏使用的[换装和交易库](../modules/integration/README.md)由根工程直接装配。
