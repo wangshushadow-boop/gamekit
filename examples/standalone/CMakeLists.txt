@@ -3,11 +3,11 @@ project(GameKitConsumer LANGUAGES C CXX)
 include(CTest)
 set(MODULE "" CACHE STRING "单独接入的模块名")
 set(available
-    ability access_control action actor ai character combat
-    economy equipment faction growth interaction interest inventory
-    loot movement navigation objective organization perception_memory physics
-    placement production quest reputation reservation significance simulation
-    spatial spawn status_effect territory weather
+    ability access_control action actor ai character combat economy equipment
+    faction growth interaction interest inventory loot movement navigation
+    objective organization perception_memory physics placement production quest
+    reputation reservation significance simulation spatial spawn status_effect
+    terrain territory vehicle weather
 )
 if(NOT MODULE IN_LIST available)
     message(FATAL_ERROR "请选择 -DMODULE，支持 ${available}")
