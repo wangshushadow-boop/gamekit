@@ -2,15 +2,15 @@
 
 [设计总览](README.md) · [整体架构](architecture.md) · [世界与玩法](game-design.md) · [配置规则](configuration.md)
 
-这份文档回答三个开发问题。一个玩法由谁决定，提交时需要哪些上游数据，哪些计算可以交给 Game Kit。先按[玩法索引](#玩法索引)定位业务编号，再查[职责与依赖](#职责与依赖)、[通用能力变更](#通用能力变更)和[业务接口草案](#业务接口草案)。端到端验证见[玩家场景与验收](#玩家场景与验收)。
+先按[玩法索引](#玩法索引)定位业务编号，再查[职责与依赖](#职责与依赖)、[通用能力变更](#通用能力变更)和[业务接口草案](#业务接口草案)。[目标目录](architecture.md#目标业务目录)、[接口文件位置](architecture.md#接口与实现位置)和[依赖图](architecture.md#业务依赖图)统一在整体架构中维护。
 
 - **目标划分**　保留 M01–M20，细分出 M21–M30。编号表示稳定的业务职责，可以在同一宿主、场景或系统中实现。无需建立 30 个库、服务或存储层。
 - **现有实现**　[现有公共边界](#现有公共边界)列出可调用的入口。职责表、接口草案和玩家验收描述目标。飞船驾驶、付费购星、行星工程等尚未开放。
-- **通用能力**　[现有 51 个基础模块](../../../modules/README.md)中，33 个直接复用，12 个计划扩展，6 个先组合验证再决定是否扩展。仅规划新增 `world/water`、`industry/network_graph`。两者落地后共 53 个。可选组合库单列。
+- **通用能力**　[现有 51 个基础模块](../../../modules/README.md)中，33 个直接复用，12 个计划扩展，6 个在业务集成时判断是否扩展。仅规划新增 `world/water`、`industry/network_graph`。两者落地后共 53 个。可选组合库单列。
 
 ## 职责与依赖
 
-表中「上游」只列本模块直接读取的业务查询或规则接口。沿着编号查上游应当能走到 M01，不允许循环调用。宿主可以把其他模块已经提交的事实、上期快照、授权决定或候选计划作为值传入。接收方不用持有来源模块，也不能改写来源状态。通用模块列给出目标选型，包含尚未接入的能力。
+「上游」是该模块可以直接读取的业务接口清单，不传递授权。例如 M10 可读取 M23 的供给结果，但不能沿 M23 的依赖去调用 M21。宿主可以把已确认的事实、上期快照、授权决定或候选计划按值传入。接收方只依赖所需数据，不回调来源模块。通用模块列给出目标选型，包含尚未接入的能力。
 
 ### 世界、角色与场景
 
@@ -158,42 +158,67 @@
 | `dispatch_input`、`transact_asset` | 绑定过期或当前实例忙碌时返回 `NAUTILUS_DENIED`，不提交新回执 |
 | `replay_asset` | 找不到与玩家、角色、原地址、序号及请求内容匹配的回执时返回 `NAUTILUS_STALE_REVISION` |
 
+## 公共接口约定
+
+以下是目标 C++ 业务接口。现有 C ABI、网络协议和宿主入口见[现有公共边界](#现有公共边界)。模块之间通过其[公开头文件](architecture.md#接口与实现位置)交换限定范围的值。查询、计划与写入采用不同的调用权限。
+
+| 操作 | 调用方与输入 | 结果和限制 |
+| --- | --- | --- |
+| 查询与判定 | 宿主、场景或列明该上游的业务，提供对象编号、作用域和必要的上下文 | 只返回获准读取的字段。跨步携带对象编号、版本和所需值。当前步内借用的只读视图不得缓存到下一步 |
+| 准备变更 | 宿主或场景按操作调用 `plan_*`，提供身份、目标、参数、已确认的权限和预期版本 | 只生成候选变更、受影响对象与依赖版本。失败返回原因，无扣款、扣料、占用或发奖副作用 |
+| 提交计划 | 持有写权限的执行方把已复核的计划交还各状态所有者 | 版本、授权或有效期变化时放弃整次提交。多主体操作由宿主协调。普通上游查询权不包含提交权 |
+| 推进与记账 | 宿主或场景传入明确时间域、对象、轮次或事实编号 | `advance_*` 按指定时间域推进。贡献、入侵、领取等按业务键去重，重复事实不重复产生效果，过期代次不能写入新一轮 |
+
+同一业务既可能由场景持有，也可能由宿主持有未驻留数据。交接时一份状态只有一个写入方。接口不暴露管理器和容器引用。不同模块的编号、请求序号、修订号和时间值分开使用，位置还须明确星图、球面或局部坐标系。
+
 ## 业务接口草案
 
-以下伪签名描述模块间交换的数据和失败语义，只用于约定业务边界，尚未实现为统一的公共 API。参数省略宿主传入的身份、配置版本和时钟上下文。查询返回只读值。`plan_*` 返回带目标编号和预期修订号的计划，不修改状态。宿主在提交前复核目标、权限、期限和修订号。`advance_*` 按指定时钟推进，同一步或同一事件只结算一次。
+每行给出一个主要只读结果和代表性操作。类型名和伪签名用于后续实现，省略共同的调用上下文和错误返回。只读结果供宿主构造查询、投影或已确认事实，实际客户端可见范围另由服务端筛选。
 
-| 编号 | 输入与结果 | 拒绝或重试条件 |
+| 编号 | 主要只读结果 | 操作与返回值 | 拒绝或重试条件 |
+| --- | --- | --- | --- |
+| M01 | `WorldEntry` 天体、挂载、产权及目录修订号 | `lookup_destination(universe, planet_or_instance) → entry, revision` | 星球与实例入口互斥。只解析目录，M02 另行选择允许进入的分线 |
+| M02 | `SceneView` 地址、分线容量、驻留与绑定代次 | `plan_transfer(bindings, destination, arrival, admission) → transfer_plan` | 任一成员绑定过期、目标忙或容量不足，保留整组原驻留 |
+| M03 | `CharacterView` 角色归属、控制资格、数值和生命阶段 | `control_view(player, character) → eligibility, life_state` | 无资格不允许接管，重连不能复制角色 |
+| M04 | `MotionView` 参考系、位姿、速度、支撑与模拟步 | `submit_motion(actor, step, collision_facts) → motion_feedback` | 同时更新位姿与索引，非法位姿保持原状 |
+| M05 | `ActionView` 动作阶段、目标和已确认的效果 | `resolve_action(actor, intent, target_facts, permission) → effects` | 目标或许可失效不能造成伤害，同一命中不能重复结算 |
+| M06 | `InventoryView` 容器可用量、占用、锁定、装备与修订号 | `plan_items(owner, changes, expected_revision) → inventory_plan` | 缺料、已锁定、超重、满格或版本冲突时整批失败 |
+| M07 | `VehicleView` 船体、座位、乘员、驾驶权与随船容器编号 | `plan_board(ship, seat, character, eligibility) → occupancy_plan` | 同一座位只允许一次成功，换座失败保留原座 |
+| M08 | `DiscoveryView` 已发现对象、共享范围、资源可采状态 | `plan_gather(actor, node, tick) → yield_plan, discovery` | 资源耗尽或交付失败不提交本次采集与冷却 |
+| M09 | `BuildingView` 占地、支撑、设施权限与耐久 | `plan_build(actor, site, parts, terrain_revision, permission) → footprint, cost` | 地形变化、占地冲突或支撑失效不扣料 |
+| M10 | `JobView` 队列、进度、阻塞原因与可领产物 | `plan_job(facility, operation, job_revision, now_ms) → queue_change, items` | 满仓保留可领状态，已领产物不能再次交付 |
+| M11 | `PaymentView` 报价版本、可用额、冻结额与交割状态 | `plan_payment(payer, payee, amount, quote_revision) → payment_plan` | 金额、报价、冻结状态或可用余额校验失败不改变钱包 |
+| M12 | `QuestView` 任务轮次、完成条件、进度与领取状态 | `apply_fact(character, objective, round, fact_id, amount) → progress, entitlement` | 同一事实只计一次。完成与领取分开记录，领取失败保留资格 |
+| M13 | `ChallengeView` 队伍、挑战代次、关卡与完成记录 | `advance_challenge(run_id, generation, party, fact_id) → stage, completion` | 拒绝旧代次、其他队伍或已处理的关卡事实 |
+| M14 | `MembershipView` 队伍、公会、职务与成员版本 | `membership_view(player) → party, guild, roles, revision` | 使用时复核版本，退出队伍不改变公会身份 |
+| M15 | `AccessDecision` 准入、拒绝原因、依据版本与有效期 | `evaluate_access(subject, target, action, ownership, declarations, now) → decision, reason` | 所有权、代理人或声明有变化就重判，拒绝未定义的攻防操作 |
+| M16 | `WorkforceView` 居民、岗位、可用人力与所属周期 | `advance_settlement(settlement, period, jobs, supply, climate) → residents, assignments` | 同周期不重复分配，同一人不能同时占用冲突岗位 |
+| M17 | `EnvironmentSample` 气候、重力场参数、暴露与环境倍率 | `sample_environment(planet, position, interval) → exposure, modifiers` | 时间区间倒置拒绝，零时长无累计影响 |
+| M18 | `IntentView` 行为、目标、期望运动与有效步 | `choose_intent(npc, observations, assignment, tick) → intent` | 目标失效时重新查询或待机，实际操作仍要检查资格 |
+| M19 | `EventView` 轮次、阶段、贡献和终局状态 | `record_contribution(event_id, round, fact_id, participant, kind, value) → credit` | 只接受有效轮次的权威事实，重复或终局后不计入 |
+| M20 | `ProjectView` 工程进度、轨迹、能耗与安置状态 | `plan_merge(planets, trajectories, permissions, revisions) → relocation_plan` | 保护限制、归属冲突、未安置资产或版本变化阻止提交 |
+| M21 | `RouteView` 航路、泊位、预计费用与星图版本 | `plan_voyage(ship, route, berth, chart_revision) → itinerary, cost` | 航路关闭、泊位失效时重新规划，未确认前保留原位置 |
+| M22 | `TerrainView` 区域高程、地下空间、水量与地形版本 | `plan_terraform(region, edits, terrain_revision, permits) → terrain_delta, water_delta, materials, impacts` | 邻地权限不足、下游影响未解决或地形变化时拒绝提交 |
+| M23 | `SupplyView` 分区、可供额度、在途运力与网络版本 | `plan_supply(network_revision, period, offers, demands) → allocations, shipments` | 拓扑改变则重算，不超用能量、水量与运力 |
+| M24 | `OrderView` 订单余量、合同期限与履约状态 | `plan_fulfillment(order, delivery_id, quantity, terms) → trade_plan` | 已确认交付返回原结果，过期或超量不触发新结算 |
+| M25 | `TechnologyView` 研究进度、解锁项与授权范围 | `advance_research(project, contributor, fact_id, inputs) → progress, unlocks` | 不满足前置条件、重复投入或授权失效时不重复扣料或解锁 |
+| M26 | `IncidentView` 入侵轮次、响应状态与预计抵达时间 | `report_invasion(target, incident, first_invasion_tick, policy) → response_id, arrival` | 同一入侵返回原响应，后续命中不推迟增援 |
+| M27 | `ContestView` 据点轮次、参战资格、控制结果和损失 | `advance_contest(target, round, fact_id, participants) → control_result, losses` | 只接受本轮有效战果，终局后不可生成第二个胜方 |
+| M28 | `RelationView` 势力关系、协议范围与期限 | `plan_treaty(parties, terms, consents, revision) → relation_changes` | 签署资格或关系版本失效时保留原关系 |
+| M29 | `ServiceView` 开放条件、收费与服务会话状态 | `plan_service(venue, participant, session, fee, rules_revision) → service_plan` | 未公示收费或服务关闭则拒绝新局，同一已结算局只读原结果 |
+| M30 | `OfflineReport` 已结算区间、代管范围与待领取清单 | `plan_catch_up(subject, interval, checkpoints, delegation) → work_by_domain` | 排除已结算区间和越权委托，失败保留上次成功检查点 |
+
+### 水库施工的接口调用
+
+目标行为是让施工者先看到水库对下游、邻地和现有建筑的影响，再确认扣料和施工。以下为宿主编排示例。
+
+| 顺序 | 参与方与接口 | 失败处理 |
 | --- | --- | --- |
-| M01 | `lookup_destination(universe, planet_or_instance) → entry, revision` | 星球与实例入口互斥。只解析目录，M02 另行选择允许进入的分线 |
-| M02 | `plan_transfer(bindings, destination, arrival, admission) → transfer_plan` | 任一成员绑定过期、目标忙或容量不足，保留整组原驻留 |
-| M03 | `control_view(player, character) → eligibility, life_state` | 无资格不允许接管，重连不能复制角色 |
-| M04 | `submit_motion(actor, step, collision_facts) → motion_feedback` | 同时更新位姿与索引，非法位姿保持原状 |
-| M05 | `resolve_action(actor, intent, target_facts, permission) → effects` | 目标或许可失效不能造成伤害，同一命中不能重复结算 |
-| M06 | `plan_items(owner, changes, expected_revision) → inventory_plan` | 缺料、已锁定、超重、满格或版本冲突时整批失败 |
-| M07 | `plan_board(ship, seat, character, eligibility) → occupancy_plan` | 同一座位只允许一次成功，换座失败保留原座 |
-| M08 | `plan_gather(actor, node, tick) → yield_plan, discovery` | 资源耗尽或交付失败不提交本次采集与冷却 |
-| M09 | `plan_build(actor, site, parts, terrain_revision, permission) → footprint, cost` | 地形变化、占地冲突或支撑失效不扣料 |
-| M10 | `plan_job(facility, operation, job_revision, now_ms) → queue_change, items` | 满仓保留可领状态，已领产物不能再次交付 |
-| M11 | `plan_payment(payer, payee, amount, quote_revision) → payment_plan` | 金额、报价、冻结状态或可用余额校验失败不改变钱包 |
-| M12 | `apply_fact(character, objective, round, fact_id, amount) → progress, entitlement` | 同一事实只计一次。完成与领取分开记录，领取失败保留资格 |
-| M13 | `advance_challenge(run_id, generation, party, fact_id) → stage, completion` | 拒绝旧代次、其他队伍或已处理的关卡事实 |
-| M14 | `membership_view(player) → party, guild, roles, revision` | 使用时复核版本，退出队伍不改变公会身份 |
-| M15 | `evaluate_access(subject, target, action, ownership, declarations, now) → decision, reason` | 所有权、代理人或声明有变化就重判，拒绝未定义的攻防操作 |
-| M16 | `advance_settlement(settlement, period, jobs, supply, climate) → residents, assignments` | 同周期不重复分配，同一人不能同时占用冲突岗位 |
-| M17 | `sample_environment(planet, position, interval) → exposure, modifiers` | 时间区间倒置拒绝，零时长无累计影响 |
-| M18 | `choose_intent(npc, observations, assignment, tick) → intent` | 目标失效时重新查询或待机，实际操作仍要检查资格 |
-| M19 | `record_contribution(event_id, round, fact_id, participant, kind, value) → credit` | 只接受有效轮次的权威事实，重复或终局后不计入 |
-| M20 | `plan_merge(planets, trajectories, permissions, revisions) → relocation_plan` | 保护限制、归属冲突、未安置资产或版本变化阻止提交 |
-| M21 | `plan_voyage(ship, route, berth, chart_revision) → itinerary, cost` | 航路关闭、泊位失效时重新规划，未确认前保留原位置 |
-| M22 | `plan_terraform(region, edits, terrain_revision, permits) → terrain_delta, impacts` | 邻地权限不足、下游影响未解决或地形变化时拒绝提交 |
-| M23 | `plan_supply(network_revision, period, offers, demands) → allocations, shipments` | 拓扑改变则重算，不超用能量、水量与运力 |
-| M24 | `plan_fulfillment(order, delivery_id, quantity, terms) → trade_plan` | 已确认交付返回原结果，过期或超量不触发新结算 |
-| M25 | `advance_research(project, contributor, fact_id, inputs) → progress, unlocks` | 不满足前置条件、重复投入或授权失效时不重复扣料或解锁 |
-| M26 | `report_invasion(target, incident, first_invasion_tick, policy) → response_id, arrival` | 同一入侵返回原响应，后续命中不推迟增援 |
-| M27 | `advance_contest(target, round, fact_id, participants) → control_result, losses` | 只接受本轮有效战果，终局后不可生成第二个胜方 |
-| M28 | `plan_treaty(parties, terms, consents, revision) → relation_changes` | 签署资格或关系版本失效时保留原关系 |
-| M29 | `plan_service(venue, participant, session, fee, rules_revision) → service_plan` | 未公示收费或服务关闭则拒绝新局，同一已结算局只读原结果 |
-| M30 | `plan_catch_up(subject, interval, checkpoints, delegation) → work_by_domain` | 排除已结算区间和越权委托，失败保留上次成功检查点 |
+| 1. 确认施工权 | 宿主用 M01 的产权和 M14 的身份调用 M15 `evaluate_access`，取得带范围与期限的 `AccessDecision` | 邻地未获许可时返回受限区域，不启动施工 |
+| 2. 预览地形 | M22 `plan_terraform` 读取区域、水位、地形修订和许可，返回地形与水量差量、材料清单和受影响范围 | 下游风险未解决时保留预览，等待调整 |
+| 3. 核对设施与材料 | 宿主把候选地形交给 M09 检查支撑，把材料变化交给 M06 `plan_items`。M22 不读取建筑或库存私有状态 | 道路阻断、支撑失效或材料不足时不改变地形和库存 |
+| 4. 确认施工 | 玩家确认预览版本，宿主重新验证许可、地形、设施和库存版本。按写入范围一起提交改地、用料和回执 | 任何版本变化都要求重新预览。回复丢失时按原请求查回执 |
+| 5. 发布结果 | 更新碰撞与通行数据，M23 读取已确认的水源额度，M17 在下一周期接收水土变化事实 | 未提交的计划不进入供水或生态计算 |
 
 ## 玩法索引
 

@@ -2,17 +2,267 @@
 
 [设计总览](README.md) · [世界与玩法](game-design.md) · [业务模块与接口](business-modules.md) · [配置校验与生效规则](configuration.md)
 
-**一个联机世界由一个 C++ 宿主管理。** 客户端提交意图，宿主决定谁可以操作哪个实例。实例独立推进，宿主协调跨实例的变更，服务端负责持久化并向每个玩家发布可见结果。首个星系的后续玩法沿用这条路径。
+**一个联机世界由一个 C++ 宿主管理。** 客户端提交意图，服务端校验身份，宿主协调各场景。实例各自推进，提交结果按玩家可见范围同步。
 
-本文先沿现有代码说明运行过程，最后列出[目标架构与实现顺序](#目标架构与实现顺序)。业务编号 M01–M30 用于查找规则和状态归属，无需为每个编号建立独立进程、线程或库。
+| 要找的内容 | 图与入口 |
+| --- | --- |
+| 重构边界 | [整体分层](#整体分层) · [当前目录](#当前目录) · [目标业务目录](#目标业务目录) · [接口与实现位置](#接口与实现位置) |
+| 模块如何协作 | [业务依赖图](#业务依赖图) · [通用能力接入图](#通用能力接入图) · [各模块接口](business-modules.md#业务接口草案) |
+| 联机如何运行 | [部署](#客户端与服务端部署) · [服务端内部](#运行入口与代码边界) · [旅行交接](#身份驻留与旅行) · [并行调度](#调度输入与战斗) |
+| 数据如何流动 | [保存与恢复](#资产回执与持久化) · [客户端同步](#客户端同步与预测) · [动态调参](#配置资源与工具) · [重构顺序](#目标架构与实现顺序) |
 
-## 运行入口与代码边界
+整体分层和目录树可以直接阅读。依赖图、流程图和时序图使用 Mermaid，需要支持 Mermaid 的 Markdown 预览器。
 
-下图表示联机时的调用与数据流。[启动脚本](../../../scripts/local-dependencies.md)在 Linux 上运行独立的服务端进程，Windows 主机通过 WSL 托管。房主和访客都通过网络接入同一个权威世界。
+## 整体分层
+
+下图是 **Nautilus 的目标分层**。箭头表示调用方向。联机与本地入口共享核心，管理工具通过独立入口访问游戏。
+
+```text
+Godot / Three.js 客户端           Web 管理工具
+        │ 玩家请求                       │ 管理命令
+        ▼                                ▼
+nautilus_server  会话与协议 ───────── 管理入口
+        │                └───────────► WorldStore ──► SQLite
+        │ 业务命令与查询
+        ▼
+nautilus_core   游戏核心 ◄──────────── nautilus_api 本地入口
+        │
+        ├── GameHost                  世界时钟、绑定、跨实例提交
+        ├── SceneManager              实例装配、写权限、固定步
+        ├── 规则与存档                定义、快照、增量、恢复校验
+        │
+        ▼
+M01–M30 业务规则                     按世界或场景持有状态
+        ├──► 独立通用能力
+        └──► 组合事务 ───────────────► 独立通用能力
+```
+
+M01–M30 在核心内部按业务划分，共用宿主和场景运行机制。联机时，预测只影响本机表现，服务端负责权威写入。
+
+## 当前目录
+
+以下只展开 [games/nautilus/](../) 的主要源码和数据。两个客户端位于各自的引擎适配目录，部署图标出它们与游戏的连接。
+
+```text
+games/nautilus/
+├── CMakeLists.txt              # 核心、C 接口、服务端和测试目标
+├── sources.cmake               # 共享业务源文件清单
+├── nautilus_api.exports        # 对外导出符号
+├── config/                     # 游戏规则和对象定义
+│   └── definitions/
+├── docs/                       # 玩法、架构、业务接口和配置约束
+├── include/nautilus/           # 现有 C 入口、宿主和内部 C++ 声明
+├── rules/                      # 配置装配、目录解析和游戏规则
+├── ecs/
+│   ├── components/             # 实体运行状态
+│   ├── systems/                # 角色、战斗、设施、经济等系统
+│   └── world/                  # 角色域、场景实现和世界查询
+├── src/
+│   ├── nautilus_api.cpp        # C ABI 实现
+│   ├── host/                   # 绑定、命令、旅行与跨场景操作
+│   ├── scene/                  # 实例装配、消息与调度
+│   ├── controllers/            # 操作意图
+│   ├── core/                   # 系统调度
+│   ├── spatial/                # 空间查询和运动
+│   ├── surface/                # 地表模拟、碰撞与预测
+│   └── persistence/            # 保存、恢复与校验
+├── network/                    # FlatBuffers 协议
+├── server/                     # 联机进程、会话、投影和数据库
+│   └── admin/                  # 管理通道
+└── tests/                      # 游戏规则和联机测试
+```
+
+## 目标业务目录
+
+下图是**后续重构的目标路径**，当前尚未创建。每个叶目录对应一个业务编号。组名用于导航，目录位置不授予调用或写入权限。状态归属、可读上游和通用模块选型以[业务职责表](business-modules.md#职责与依赖)为准。
+
+```text
+games/nautilus/src/business/
+├── simulation/                  # 世界、角色与场景
+│   ├── world_directory/         # M01 世界目录
+│   ├── scene_travel/            # M02 场景与旅行
+│   ├── characters/              # M03 玩家与角色
+│   ├── motion/                  # M04 运动
+│   ├── combat/                  # M05 动作与战斗
+│   └── items/                   # M06 物品与装备
+├── expedition/                  # 出行、探索与挑战
+│   ├── vehicles/                # M07 飞船与载具
+│   ├── space_travel/            # M21 航行与交通
+│   ├── exploration/             # M08 探索与资源
+│   ├── quests/                  # M12 任务与对话
+│   ├── dungeons/                # M13 副本挑战
+│   └── world_events/            # M19 世界事件
+├── industry/                    # 环境、建设与生产
+│   ├── environment/             # M17 环境与生态
+│   ├── terraforming/            # M22 地形与星球改造
+│   ├── construction/            # M09 自由建设
+│   ├── supply_networks/         # M23 能源与物流网络
+│   ├── production/              # M10 工业生产
+│   └── planetary_engineering/   # M20 行星工程
+├── civilization/                # 经营、居民与科研
+│   ├── payments/                # M11 经济与结算
+│   ├── commerce/                # M24 市场与商业经营
+│   ├── population/              # M16 居民与文明
+│   ├── npc/                     # M18 非玩家角色
+│   ├── research/                # M25 科研与技术
+│   ├── city_services/           # M29 城市与公共服务
+│   └── offline/                 # M30 离线发展与代管
+└── community/                   # 社会、产权与冲突
+    ├── social/                  # M14 社会关系
+    ├── diplomacy/               # M28 势力与外交
+    ├── property/                # M15 产权与保护
+    ├── law_enforcement/         # M26 星际治安
+    └── warfare/                 # M27 星际战争与争夺
+```
+
+## 接口与实现位置
+
+从上图取出相对路径 `<组>/<模块>`。以 M22 为例，`industry/terraforming` 同时确定公开头文件、实现和测试位置。
+
+```text
+games/nautilus/
+├── include/nautilus/business/industry/terraforming.hpp   # 业务间可见的 C++ 声明
+├── src/business/industry/terraforming/                   # 只有本模块包含私有头
+│   ├── terraforming.cpp                                 # 规则、计划与状态更新
+│   └── …                                                # 按需拆出局部算法和私有类型
+└── tests/business/industry/terraforming_test.cpp         # 本模块规则与失败用例
+```
+
+- **公共入口**　每个模块使用 `include/nautilus/business/<组>/<模块>.hpp`，命名空间为 `nautilus::business::<组>::<模块>`。只公开调用需要的值类型、只读查询和操作声明。[公共接口约定](business-modules.md#公共接口约定)定义使用权限。客户端沿用 C ABI 或网络协议，业务头文件不作为客户端 SDK。
+- **私有实现**　`src/business/<组>/<模块>/` 放模块状态、计算与内部头文件。上游只通过公开头引用，禁止包含其他模块的私有头。公共声明中不出现引擎对象、网络连接、SQLite 句柄或可写组件容器。
+- **构建与测试**　继续使用 `nautilus_core` 和 [sources.cmake](../sources.cmake)。通用业务实现只登记一次，平台专用目标按 [CMake](../CMakeLists.txt) 装配。测试落在 `tests/business/<组>/<模块>_test.cpp`，跨实例、协议与恢复用例保留在游戏测试层。按实际迁移创建文件，不批量生成空目录。
+
+### 现有代码如何迁移
+
+| 当前落点 | 保留在原层 | 逐步归入业务目录 |
+| --- | --- | --- |
+| [宿主](../src/host/)与[场景](../src/scene/) | 应用入口、执行顺序、写权限和多方提交 | M01 的目录规则、M02 的分线和旅行规则。场景管理器执行交接，不另存一份驻留关系 |
+| [角色与系统](../ecs/) | 运行实体、组件存储、固定步编排和查询适配 | 按状态归属拆出 M03–M06、M08–M12、M17、M18 等规则。系统从模块取得结果后在唯一写入点应用 |
+| [空间](../src/spatial/)与[地表](../src/surface/) | 坐标转换、碰撞接入和预测调用 | M04 的运动规则与 M05 的战斗判定由权威模拟和预测共享，预测只更改本地副本 |
+| [规则](../rules/)与[配置](../config/README.md) | YAML 解析、继承、跨文件引用和整套规则发布 | 模块持有本域的类型约束与运行时校验。业务目录调整不要求同步移动 YAML |
+| [协议](../network/game.fbs)、[服务端](../server/)与[持久化](../src/persistence/) | 编解码、认证、投影、存储和恢复编排 | 模块提供可保存的状态值与恢复校验。交易资格、任务结果与奖励归属放回相应业务 |
+
+每次迁移一条可验证的操作。切换调用方、构建清单和测试后移除原实现，避免在旧系统和新目录同时修改同一份状态。
+
+## 业务依赖图
+
+以下三图合起来覆盖 M01–M30。箭头从使用方向上游，跨图用相同编号衔接。图中省去已有其他路径可达的连线，方便判断改动影响范围。**直接调用权限只由职责表决定。** 例如 M20 经 M10 可以追溯到 M09，但 M20 没有直接读取 M09 的权限。编码时逐项查[直接上游表](business-modules.md#职责与依赖)。
+
+### 角色与远征
 
 ```mermaid
 flowchart TD
-    Client["Godot 桌面端 / Three.js 网页端"] -->|WebRTC 请求| Session["PlayerSession 与服务端主循环"]
+    M05["M05 战斗"] --> M04["M04 运动"]
+    M05 --> M06["M06 物品"]
+    M21["M21 航行"] --> M07["M07 载具"]
+    M07 --> M04
+    M07 --> M06
+    M04 --> M02["M02 场景"]
+    M04 --> M03["M03 角色"]
+    M04 --> M17["M17 环境"]
+    M06 --> M03
+    M13["M13 副本"] --> M12["M12 任务"]
+    M13 --> M14["M14 社交"]
+    M12 --> M08["M08 探索"]
+    M08 --> M02
+    M08 --> M06
+    M08 --> M17
+    M19["M19 事件"] --> M02
+    M19 --> M14
+    M19 --> M17
+    M14 --> M03
+    M17 --> M01["M01 目录"]
+    M03 --> M01
+    M02 --> M01
+```
+
+### 产权与建设
+
+```mermaid
+flowchart TD
+    M18["M18 NPC"] --> M05["M05 战斗"]
+    M18 --> M16["M16 居民"]
+    M27["M27 战争"] --> M05
+    M27 --> M07["M07 载具"]
+    M27 --> M09["M09 建设"]
+    M27 --> M26["M26 治安"]
+    M26 --> M15["M15 产权"]
+    M16 --> M09
+    M09 --> M02["M02 场景"]
+    M09 --> M06["M06 物品"]
+    M09 --> M22["M22 改地"]
+    M22 --> M15
+    M22 --> M17["M17 环境"]
+    M15 --> M28["M28 外交"]
+    M28 --> M14["M14 社交"]
+```
+
+### 供给与经营
+
+```mermaid
+flowchart TD
+    M20["M20 行星工程"] --> M10["M10 生产"]
+    M30["M30 离线"] --> M10
+    M30 --> M24["M24 经营"]
+    M30 --> M26["M26 治安"]
+    M29["M29 城市"] --> M12["M12 任务"]
+    M29 --> M24
+    M10 --> M23["M23 供能物流"]
+    M10 --> M25["M25 科研"]
+    M24 --> M11["M11 结算"]
+    M24 --> M23
+    M25 --> M08["M08 探索"]
+    M25 --> M16["M16 居民"]
+    M23 --> M09["M09 建设"]
+    M23 --> M21["M21 航行"]
+    M11 --> M06["M06 物品"]
+```
+
+## 通用能力接入图
+
+下图仅展示 Nautilus 侧的两种接入方式。水库施工展示计划接入的能力，换装和现货交易展示已有的组合调用。完整清单和扩展范围见[通用能力变更](business-modules.md#通用能力变更)。
+
+```mermaid
+flowchart LR
+    H["宿主或场景协调"] --> T["M22 地形改造"]
+    H --> B["M09 建设"]
+    T --> G["terrain 地形变更"]
+    T --> W["water 水量计算（规划）"]
+    B --> S["construction 支撑检查"]
+    H --> I["M06 物品"]
+    H --> P["M11 结算与 M06 交付"]
+    I --> L["loadouts 换装组合"]
+    P --> X["trade 交易组合"]
+    L --> E["equipment"]
+    L --> V["inventory"]
+    X --> V
+    X --> A["economy"]
+```
+
+## 客户端与服务端部署
+
+下图表示现有进程和通信通道。[启动脚本](../../../scripts/local-dependencies.md)在 Linux 上运行独立服务端，Windows 主机通过 WSL 托管。房主和访客通过相同协议接入。
+
+```mermaid
+flowchart TD
+    G["Godot 桌面客户端"] --> Wire["WebSocket 登录与信令 / WebRTC 游戏通道"]
+    W["Three.js 网页客户端"] --> Wire
+    Wire --> Server["nautilus_server"]
+    Admin["管理网页"] -->|HTTP| Tool["配置工具进程"]
+    Tool -->|同用户 Unix 套接字| Server
+    Server -->|WorldStore| DB[("SQLite 世界存档")]
+    Server -->|加载| Rules["随包游戏配置"]
+```
+
+[Godot](../../../engines/godot/nautilus/README.md) 与 [Three.js](../../../engines/threejs/nautilus/README.md) 分别负责设备输入、镜头、动画和界面。图中的协议标识通信路径，客户端直接连接服务端。管理通道单独鉴权，玩家加入码不授予调参权限。
+
+## 运行入口与代码边界
+
+图中展示当前[服务端](../server/)内部的数据流。会话将已校验的请求交给 [GameHost](../include/nautilus/game_host.hpp)，服务端主循环负责存储和发布。
+
+```mermaid
+flowchart TD
+    Session["PlayerSession 与服务端主循环"]
     Session -->|校验并派发| Host["GameHost"]
     Host --> Directory["WorldDirectory 与实体登记"]
     Host --> Manager["SceneManager"]
@@ -22,19 +272,12 @@ flowchart TD
     Surface --> Domain["每个实例独立的 CharacterDomain"]
     Cartesian --> Domain
     Surface --> Actors["ActorWorld 与 ActorSimulation"]
-    Host -->|快照与增量| Store["WorldStore 写队列与 SQLite"]
+    Host -->|快照与增量| Persistence["主循环收集变更"]
+    Persistence -->|提交写入| Store["WorldStore 写队列与 SQLite"]
     Store -->|相关写入已完成| Session
     Session -->|按玩家筛选| View["实例投影"]
-    View -->|WorldFrame / Motion| Client
+    View -->|WorldFrame / Motion| Wire["玩家通道"]
 ```
-
-| 位置 | 在这里实现什么 |
-| --- | --- |
-| [服务端](../server/)与[协议](../network/game.fbs) | `nautilus_server` 处理连接、FlatBuffers 消息、会话、调度、存储和投影。由服务端从绑定取得玩家身份 |
-| [游戏宿主](../src/host/)与[场景](../src/scene/) | `nautilus_core` 中的 [GameHost](../include/nautilus/game_host.hpp) 管理全局时钟、编号、在线绑定和跨场景操作。场景层管理实例生命周期与写权限 |
-| [规则](../rules/)与[组件和系统](../ecs/) | 规则解释配置和世界关系，系统执行角色、战斗、建设、生产等玩法。[存档代码](../src/persistence/world_save.cpp)定义可恢复的数据和校验约束 |
-| [基础模块](../../../modules/README.md)与[组合层](../../../modules/integration/README.md) | 游戏按需接入独立能力。换装与交易复用 `gamekit::loadouts` 和 `gamekit::trade`。具体权限、时间和结算时机留在游戏内 |
-| [Godot](../../../engines/godot/nautilus/README.md)与[Three.js](../../../engines/threejs/nautilus/README.md) | 各自负责构建、设备输入、镜头、动画、界面和平台存储。引擎类型止于适配层 |
 
 另一路入口是[本地 C ABI](../include/nautilus/nautilus_api.h)。`nautilus_api` 可在调用方进程内创建本地宿主，通过提交输入、同步更新和读取快照运行游戏。当前本地视图只支持地表。联机客户端调用其中的运动预测接口时，预测结果只服务于本机表现。构建目标及可选物理后端见 [CMake](../CMakeLists.txt)。
 
@@ -46,14 +289,66 @@ flowchart TD
 
 每个实例独占一个 [CharacterDomain](../include/nautilus/ecs/world/character_domain.hpp)，宿主另行保管未驻留角色。角色数值、背包、装备、快捷栏、钱包和图鉴随角色旅行。建筑、仓储、商店和生态留在原实例。
 
-1. **登录并选择目的地**　[登录](../src/host/game_host.cpp)优先使用现有驻留地或仍有效的上次地址，再按出生规则选址。[旅行路由](../src/host/destination.cpp)只接受星球或实例两种入口之一。指定星球时优先保留所在分线，否则选人数最少的地表，平局取编号最小者。公开分线可直接指定，私人地表走星球入口。
-2. **准备交接**　[宿主](../src/host/travel.cpp)复核完整源绑定和旅行规则。[场景管理器](../src/scene/scene_manager.cpp)取得两端写权限后，用源角色的值快照准备目标角色和控制会话。目标忙碌、地址无效或准备失败时保留源绑定、输入和资产。
-3. **转移归属**　实体归属转移成功后才移除源角色、丢弃旧输入并更新在线绑定。换场签发新的绑定代次 `generation`，同址成功沿用原代次。[PlayerSession](../server/player_session.hpp) 的 `epoch` 只在当前连接内标识场景切换。即使场景复用会话号，旧绑定也不能操作或释放新角色。
-4. **断线和休眠**　[默认断线策略](../config/runtime.yaml)卸载角色，保留角色数据和上次地点。按需实例在没有驻留者且空闲时可将进度交回目录并休眠。再次激活时，[SceneComposer](../src/scene/scene_composer.cpp)按生成快照和进度装配场景，管理器重建掉落物空间索引。
+[登录](../src/host/game_host.cpp)优先使用有效驻留地或上次地址。[旅行路由](../src/host/destination.cpp)接受星球或实例两种入口之一。星球入口优先保留所在分线，否则选人数最少的地表，平局取编号最小者。公开分线可直接指定，私人地表走星球入口。
+
+下图展示[跨实例旅行](../src/host/travel.cpp)的提交点。[场景管理器](../src/scene/scene_manager.cpp)只在两端均已交回写权限时准备交接。同址成功沿用原绑定，不进入此流程。
+
+```mermaid
+sequenceDiagram
+    participant P as 玩家会话
+    participant H as GameHost
+    participant M as SceneManager
+    participant S as 源实例
+    participant T as 目标实例
+    P->>H: 请求旅行，携带完整源绑定与目的地
+    H->>H: 校验绑定、地址与旅行资格
+    H->>M: 请求交接
+    M->>M: 复核两端写权限并激活目标
+    alt 两端可用
+        M->>S: 捕获角色和随身资产
+        S-->>M: 值快照，源角色暂时保留
+        M->>T: 暂存角色并准备控制会话
+        alt 准备成功且实体归属转移成功
+            M->>S: 移除源角色并丢弃旧输入
+            M-->>H: 返回目标会话
+            H->>H: 替换在线绑定并递增 generation
+            H-->>P: 绑定新地址，更新连接 epoch
+        else 准备或归属转移失败
+            M->>T: 若已暂存则撤销副本
+            M-->>H: 保留源角色、会话和输入
+            H-->>P: 未换场
+        end
+    else 忙碌或目标不可用
+        M-->>H: 不执行交接
+        H-->>P: 保持原绑定
+    end
+```
+
+图中返回的是内存交接结果，对客户端发布还受[持久化](#资产回执与持久化)约束。绑定代次 `generation` 由宿主签发，[PlayerSession](../server/player_session.hpp) 的 `epoch` 只在当前连接内有效。复用会话号时旧绑定仍然失效。
+
+[默认断线策略](../config/runtime.yaml)卸载角色并保留上次地址。空闲且无驻留者的按需实例可交回进度并休眠。再激活时，[SceneComposer](../src/scene/scene_composer.cpp)根据生成快照和进度装配场景，管理器重建掉落物空间索引。
 
 ## 调度、输入与战斗
 
-[服务端主循环](../server/server_host.cpp)收取已完成任务，处理网络请求，到[固定步](../include/nautilus/core/timing.hpp)时调度活动实例。每步 20 毫秒，目标频率 50 Hz。实例之间可以并行，同一实例同时只有一个写入者。仍在运行的实例跳过本轮，不积压补帧。宿主只能在任务交回写权限后访问该实例的可变状态，跨场景决策使用目录或已发布的快照。
+[服务端主循环](../server/server_host.cpp)按 [20 毫秒固定步](../include/nautilus/core/timing.hpp)调度，目标频率 50 Hz。下面以两个空闲实例和一个尚未交回结果的实例为例。分支表示可并行执行的任务，实际并发由执行器决定。
+
+```mermaid
+flowchart TD
+    Poll["收取已完成任务，交回写权限"] --> Input["处理可访问实例的请求"]
+    Input --> Tick{"到达调度步？"}
+    Tick -->|否| Poll
+    Tick -->|是| Scan["轮换起点，逐个检查活动实例"]
+    Scan --> A["地表 A 空闲，提交一步"]
+    Scan --> B["室内 B 空闲，提交一步"]
+    Scan --> C["地表 C 仍忙，跳过本轮"]
+    A --> Done["完成的实例独立交回结果"]
+    B --> Done
+    C --> Wait["原任务继续，不追加补帧"]
+    Wait --> Done
+    Done --> Poll
+```
+
+[调度器](../src/scene/scene_manager.cpp)对同一实例只允许一个写入者。普通轮询无需等待所有实例一起完成。跨场景决策只读取宿主目录或已发布的快照，涉及多份可变状态的操作要等相关实例交回写权限。
 
 | 时间依据 | 现有用途 |
 | --- | --- |
@@ -78,7 +373,25 @@ flowchart TD
 | 查重 | 玩家、角色、原地址、序号和请求内容均匹配时返回原结果。换场后的迟到请求只查原回执。内容冲突返回 `NAUTILUS_STALE_REVISION` |
 | 确定写入范围 | [AssetWriteScope](../include/nautilus/universe_types.hpp) 区分角色（0）、角色与场景（1）、组织关系（2）。单个玩家的现有增量无法表达多方结算 |
 
-[WorldStore](../server/world_store.cpp) 通过有界写队列将同一批记录放进同一个 SQLite 事务。登录、退出和旅行等结构变化由主循环合并为检查点，同轮依赖新结构的资产变更一并提交。相关实例与全局写入都完成后才发布受影响的结果。写线程失败时宿主收到异常，停止发布。普通运动进度另有周期保存，无需每步等待磁盘。
+```mermaid
+flowchart TD
+    Change["已记账的资产变化"] --> Delta["按写入范围生成增量"]
+    Travel["登录、退出或换场"] --> Check["结构检查点"]
+    Idle["所有实例空闲"] --> Full["完整保存"]
+    Delta --> Queue["WorldStore 有界写队列"]
+    Check --> Queue
+    Full --> Queue
+    Queue --> Tx{"SQLite 批次事务成功？"}
+    Tx -->|否| Stop["报告错误，停止发布受影响结果"]
+    Tx -->|是| DB[("已提交的世界记录")]
+    DB --> Ready["相关写入全部完成后发布"]
+    DB -->|重启| Read["组装完整世界文档"]
+    Read --> Valid{"版本、引用、归属和编号有效？"}
+    Valid -->|否| Reject["拒绝启用候选世界，保留存档"]
+    Valid -->|是| Resume["重建索引，恢复绑定代次与回执"]
+```
+
+[WorldStore](../server/world_store.cpp) 将同轮相互依赖的结构和资产变化一起保存。普通运动另有周期保存，无需每步等待磁盘。
 
 - **完整保存**　`GameHost::save` 要求所有实例空闲。`checkpoint` 允许标出忙碌实例和驻留角色，由存储层保留这些对象上一次已提交的记录。
 - **增量保存**　`save_delta` 按变更范围捕获数据，必须合入已有基线。完整存档和增量都保留最大绑定代次 `binding_generation`，事务记录带写入范围。
@@ -96,11 +409,27 @@ flowchart TD
 
 ## 配置、资源与工具
 
-管理入口独立于玩家连接。浏览器通过同源 HTTP 访问配置工具，工具通过[本地 Unix 套接字](../server/admin/channel.hpp)与同一系统用户的服务端通信。玩家加入码不授予管理权限。调试命令经宿主校验执行，网页不能直接编辑运行中的组件或存档数据库。
+[配置工具](../../../tools/config-editor/README.md)通过[管理通道](../server/admin/channel.hpp)提交会话变更。[同步逻辑](../server/live_rules.hpp)只发布已经生效的版本。调试命令由宿主执行，网页不能直接编辑组件或存档数据库。
 
 [配置目录](../config/README.md)中的 UTF-8 YAML 保存规则和对象定义。字段与 C++ 配置结构逐级同名，用中文注释说明含义、单位和约束。[解析器](../rules/definition_catalog.cpp)展开继承，加载时校验稳定 ID 和跨文件引用。模拟使用校验后的数据，存档记录运行进度。原始模型和授权统一放在[全局资源库](../../../assets/README.md)，[表现配置](../config/presentation.yaml)通过资源 ID 关联外观。
 
-[配置工具](../../../tools/config-editor/README.md)把「应用到会话」与「保存到项目」分开。宿主在场景空闲时校验候选规则，检查活动实例、未驻留角色和受影响的休眠实例。任一校验失败就保留原规则。通过后在帧边界发布，[客户端同步](../server/live_rules.hpp)在加入、换场和重连时发送完整规则，之后按版本发送变更文件。生成参数和结构变更另按[生效范围](configuration.md)处理。开发调试与普通游玩共用世界存档，调试命令会改变实际进度。
+```mermaid
+flowchart TD
+    Pack["随包 YAML"] --> Load["启动时展开继承并校验引用"]
+    Load -->|通过| Active["当前会话规则"]
+    Load -->|拒绝| Halt["报告加载错误"]
+    Web["Web 配置工具"] -->|应用到会话| Stage["宿主空闲时校验候选规则"]
+    Stage --> Check{"活动实例、未驻留角色和相关休眠实例都可用？"}
+    Check -->|否| Old["保留原规则并返回原因"]
+    Check -->|是| Publish["帧边界统一切换版本"]
+    Publish --> Active
+    Active --> Sync["加入、换场、重连发全量，后续按版本发变更"]
+    Web -->|保存到项目| Offline["独立装配校验并检查写入权限"]
+    Offline -->|通过| Files["更新项目 YAML"]
+    Files -->|重新构建| Pack
+```
+
+会话变更与项目保存相互独立。离线校验失败时不写文件。生成参数、结构变化及其他不能立即应用的字段见[配置生效规则](configuration.md)。开发调试与普通游玩共用世界存档。
 
 ## 目标架构与实现顺序
 
@@ -115,14 +444,14 @@ flowchart TD
 | 如何组织一次变更 | 业务内校验规则并准备变更。单实例在其写入阶段提交。跨主体操作由宿主收集计划、取得涉及对象的写权限、复核条件，再一起提交。事实只从已确认的结果产生，消费方按来源、轮次和事实编号去重 |
 | 如何恢复与同步 | 同步设计保存范围、恢复校验、玩家可见字段和失败回执。持久化失败时停止发布受影响结果，恢复后按已提交记录重试。客户端只提交意图和预期版本，不提交最终余额、归属或损害值 |
 
-以建造水库为例，客户端预览只读 M22 的地形版本和影响范围。提交时宿主提供 M15 的授权，M22 准备地形和水量变化，M09 检查周边建筑支撑，M06 准备材料变更。若地形版本已过期，返回重新预览要求。通过后一起保存施工成果和扣料回执。后续 M23 根据已确认的取水额度分配供水，M17 在下一次环境更新时读取水土变化。
+M22 的跨模块施工示例见[水库施工的接口调用](business-modules.md#水库施工的接口调用)。
 
 ### 实现顺序
 
-1. **先打通单实例玩法。** 例如在已有地表扩展建设，先验证地形变化、支撑和扣料能一起生效，再更新空间查询、保存进度和客户端预览。现有 [51 个基础模块](../../../modules/README.md)按需选用。水系 `world/water` 和网络拓扑 `industry/network_graph` 仍在规划中。重力计算归 `physics`，轨迹推进归 `movement`，由游戏宿主组合结果。
-2. **再扩展多方提交。** 付费购星不能直接套用现有[认领与迁居](../rules/game_rules.cpp)逻辑。先由 M15 判定资格，M11 准备付款，M01 提供星球归属。宿主复核最新产权、价格与余额，将扣款、产权和回执放进一次提交。两人竞购时只有一人扣款，买家的原有星球保留。先补齐多对象写入、恢复和发布范围，再开放入口。
-3. **把交接扩大到整组对象。** 整船旅行和行星合并需要列出所有受影响的实例、角色和资产，逐一确认唯一去向。宿主暂停相关实例的新写入，收回写权限后复核版本、控制权和保护条件。准备失败撤销全部候选变更。成功时一起保存来源、去向和回执，重启后只能看到一个完整结果。产权和补偿规则未定的合并应拒绝。
-4. **让跨场景和离线进度可重试。** M19 按事件轮次汇总权威贡献并确定唯一终局，M12 记录领奖资格。M30 协调离线区间，各业务分别推进自身状态。把已结算区间或领奖记录与资产变化一起保存，避免重连或换线重复发放。当前的资源恢复和生产计时只覆盖部分离线需求。
+1. **迁移单实例规则。** 先为已有操作建立等价用例，例如 M10 领取成品。逐步把规则从系统中移出，保留现有存档、预测和可见结果的验证。新玩法按需补全通用能力。
+2. **扩展多方提交。** 用 M15 购星和 M24 交易检验多对象写入。现有[认领与迁居](../rules/game_rules.cpp)不含购星付款。先覆盖多份资产、目录和回执的恢复与发布，再开放入口。
+3. **扩展成组交接。** 先验证 M07 整船跨实例，再接入 M20 的合并计划。重点检查写权限、唯一去向和中断恢复。
+4. **验证长周期进度。** M19 跨场景事件和 M30 离线补算都要在重连、重启和重复请求下得到一致结果。具体判据见[玩家场景与验收](business-modules.md#玩家场景与验收)。
 
 ### 验收入口
 
