@@ -1,6 +1,6 @@
 # Nautilus 业务模块与接口
 
-[设计总览](README.md) · [世界与玩法](game-design.md) · [对象定义与配置](configuration.md)
+[设计总览](README.md) · [世界与玩法](game-design.md) · [配置校验与生效规则](configuration.md)
 
 ## 状态归属与依赖
 
