@@ -83,7 +83,7 @@ Result<ItemInstance*> place(Bag& bag, const ItemDefinition& d, std::uint32_t qua
 
 InventoryError take(Bag& bag, Iterator item, const ItemDefinition& d, std::uint32_t quantity) {
     if (!quantity) return E::invalid_argument;
-    if (quantity > item->quantity) return E::insufficient_quantity;
+    if (quantity > item->available_quantity()) return E::insufficient_quantity;
     bag.weight_g -= weight(quantity, d.unit_weight_g);
     item->quantity -= quantity;
     if (!item->quantity) bag.items.erase(item);
@@ -92,7 +92,8 @@ InventoryError take(Bag& bag, Iterator item, const ItemDefinition& d, std::uint3
 
 InventoryError combine(Bag& source, Iterator from, Bag& target, Iterator to, const ItemDefinition& d) {
     if (from->definition_id != to->definition_id) return E::incompatible_items;
-    const auto moved = std::min(from->quantity, d.max_stack - to->quantity);
+    if (!from->available_quantity()) return E::insufficient_quantity;
+    const auto moved = std::min(from->available_quantity(), d.max_stack - to->quantity);
     if (!moved) return E::slots_full;
     const auto amount = weight(moved, d.unit_weight_g);
     if (&source != &target && amount > target.max_weight_g - target.weight_g) return E::weight_limit;

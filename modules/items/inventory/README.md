@@ -30,6 +30,12 @@ bool deposit() {
 
 `get_snapshot` 返回单个容器副本。`capture` 保存完整库存状态。先在空管理器注册相同的物品定义，再调用 `restore(state, &error)` 恢复。恢复失败时管理器保持原状。
 
+## 分批交付
+
+C++ 宿主为每笔锁货分配一个非零的 `ReservationId`，在同一个管理器内永久唯一。可以使用随存档持久化的递增序号。假设背包里有 25 个面包，调用 `reserve(42, bag, "bread", 22)` 成功后仍持有 25 个，可用 3 个。再调用 `deliver(42, store, 5, 22)` 向仓库交付 5 个，最后一个参数是本次交付前的锁定余量。成功后 `reservation(42).value.remaining` 为 17。调用 `release(42)` 解锁余下的 17 个，背包的 20 个面包全部可用。
+
+每步先检查返回值是否为 `InventoryError::none`。重试同一笔交付时保留原来的余量参数。重复锁货、过期的余量和重复撤单均返回 `invalid_argument`，库存保持不变。
+
 ## 独立接入
 
 ```sh

@@ -188,14 +188,89 @@ InventoryError InventoryManager::transfer(InventoryId source, InventoryId target
     if (!definitions_.contains(std::string(definition))) return E::unknown_definition;
     // 遍历未修改的源容器，事务副本中删除整堆不会使迭代器失效。
     for (const auto& row : inventories_.at(source).items) {
-        if (row.definition_id != definition) continue;
-        const auto moved = std::min(quantity, row.quantity);
+        if (row.definition_id != definition || !row.available_quantity()) continue;
+        const auto moved = std::min(quantity, row.available_quantity());
         auto placed = tx.transfer(*a.value, *b.value, row.id, moved, StackPolicy::merge);
         if (!placed) return placed.error;
         quantity -= moved;
         if (!quantity) return tx.commit(commit);
     }
     return E::insufficient_quantity;
+}
+
+Result<Reservation> InventoryManager::reservation(ReservationId id) const {
+    const auto it = reservations_.find(id);
+    if (it == reservations_.end()) return {E::invalid_argument};
+    return {E::none, it->second};
+}
+
+InventoryError InventoryManager::reserve(ReservationId id, InventoryId source, std::string_view definition,
+                                         std::uint32_t quantity) {
+    if (!id || !quantity || reservations_.contains(id)) return E::invalid_argument;
+    Transaction tx(*this);
+    auto bag = tx.edit(source);
+    if (!bag) return bag.error;
+    Reservation next{source, std::string(definition), quantity, quantity, {}};
+    if (!definitions_.contains(next.definition_id)) return E::unknown_definition;
+    for (auto& row : bag.value->items) {
+        if (row.definition_id != definition || !row.available_quantity()) continue;
+        const auto amount = std::min(quantity, row.available_quantity());
+        row.locked_quantity += amount;
+        next.allocations.push_back({row.id, amount});
+        quantity -= amount;
+        if (!quantity) {
+            // 插入成功后事务只做无异常移动。插入失败时不发布任何锁。
+            return tx.commit([&] { return reservations_.try_emplace(id, std::move(next)).second; });
+        }
+    }
+    return E::insufficient_quantity;
+}
+
+InventoryError InventoryManager::deliver(ReservationId id, InventoryId target, std::uint32_t quantity,
+                                         std::uint32_t expected_remaining) {
+    const auto it = reservations_.find(id);
+    if (it == reservations_.end() || !quantity || !expected_remaining ||
+        it->second.remaining != expected_remaining || it->second.source == target) return E::invalid_argument;
+    if (quantity > expected_remaining) return E::insufficient_quantity;
+    Transaction tx(*this);
+    auto source = tx.edit(it->second.source);
+    if (!source) return source.error;
+    auto dest = tx.edit(target);
+    if (!dest) return dest.error;
+    auto next = it->second;
+    next.remaining -= quantity;
+    for (auto& part : next.allocations) {
+        // 只在候选容器里解除本次交付的份额，其他锁仍受普通扣减规则保护。
+        const auto amount = std::min(quantity, part.quantity);
+        find_item(*source.value, part.item)->locked_quantity -= amount;
+        const auto placed = tx.transfer(*source.value, *dest.value, part.item, amount, StackPolicy::merge);
+        if (!placed) return placed.error;
+        part.quantity -= amount;
+        quantity -= amount;
+        if (!quantity) break;
+    }
+    if (next.remaining)
+        std::erase_if(next.allocations, [](const Allocation& part) { return !part.quantity; });
+    else
+        next.allocations = std::vector<Allocation>{};
+    static_assert(std::is_nothrow_move_assignable_v<Reservation>);
+    return tx.commit([&] {
+        it->second = std::move(next);
+        return true;
+    });
+}
+
+InventoryError InventoryManager::release(ReservationId id) {
+    const auto it = reservations_.find(id);
+    if (it == reservations_.end() || !it->second.remaining) return E::invalid_argument;
+    auto& record = it->second;
+    auto& bag = inventories_.at(record.source);
+    // 锁定的实例不能移出容器，逐项解锁无需重新放入或分配编号。
+    for (const auto& part : record.allocations)
+        find_item(bag, part.item)->locked_quantity -= part.quantity;
+    record.allocations = std::vector<Allocation>{};
+    record.remaining = 0;
+    return E::none;
 }
 
 InventoryError InventoryManager::move_item(InventoryId source, ItemId item, InventoryId target, std::uint32_t slot) {

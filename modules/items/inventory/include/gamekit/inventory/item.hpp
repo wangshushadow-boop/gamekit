@@ -17,6 +17,9 @@ struct ItemInstance {
     std::string definition_id;
     std::uint32_t quantity = 0;
     std::uint32_t slot_index = 0; // 容器内固定格子；删除其他物品不改变本格
+    std::uint32_t locked_quantity = 0; // 已包含在 quantity 中
+
+    std::uint32_t available_quantity() const noexcept { return quantity - locked_quantity; }
 };
 bool valid_definition(const ItemDefinition& definition);
 

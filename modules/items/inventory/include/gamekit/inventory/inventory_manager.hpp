@@ -46,6 +46,14 @@ public:
     InventoryError apply_batch(std::span<const Debit> debits, std::span<const Credit> credits,
                                const Commit& commit = [] { return true; });
 
+    // 宿主分配非零且不复用的编号。交付按操作前余量校验，重复提交不会再扣货。
+    InventoryError reserve(ReservationId id, InventoryId source, std::string_view definition,
+                           std::uint32_t quantity);
+    InventoryError deliver(ReservationId id, InventoryId target, std::uint32_t quantity,
+                           std::uint32_t expected_remaining);
+    InventoryError release(ReservationId id);
+    [[nodiscard]] Result<Reservation> reservation(ReservationId id) const;
+
     // 独占绑定只限制重复绑定和销毁。保留容器的物品只能通过完整实例交换写入。
     InventoryError claim(InventoryId bag);
     void release_claim(InventoryId bag) noexcept;
@@ -72,6 +80,7 @@ private:
     std::unordered_set<InventoryId> reserved_, claimed_;
     std::unordered_map<std::string, ItemDefinition> definitions_;
     std::unordered_map<InventoryId, InventorySnapshot> inventories_;
+    std::unordered_map<ReservationId, Reservation> reservations_;
     InventoryId next_inventory_id_ = 1;
     std::shared_ptr<ItemIdSequence> ids_;
 };

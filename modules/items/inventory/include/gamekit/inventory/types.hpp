@@ -5,6 +5,7 @@
 namespace gamekit::inventory {
 using InventoryId = std::uint64_t;
 using ItemId = std::uint64_t;
+using ReservationId = std::uint64_t;
 
 enum class InventoryError {
     none, invalid_argument, unknown_definition, duplicate_definition,
